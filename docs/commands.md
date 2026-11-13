@@ -2,7 +2,7 @@
 
 # Commands
 
-16 commands in three categories. Each has a playbook the model loads on demand; the playbooks are the actual behaviour, and they live in [`skill/reference/`](../skill/reference/).
+18 commands in three categories. Each has a playbook the model loads on demand; the playbooks are the actual behaviour, and they live in [`skill/reference/`](../skill/reference/).
 
 ## Establish
 
@@ -22,6 +22,14 @@ STRIDE per trust boundary, before the code exists
 
 [Playbook](../skill/reference/threat-model.md)
 
+### `/airtight guide [topic]`
+
+Pre-edit security invariants, forbidden sinks, and secure patterns
+
+*When to use:* Use when an agent or developer is about to implement authentication, SQL queries, file uploads, OAuth, SSRF fetches, payments, or LLM tools and wants first-pass secure idioms.
+
+[Playbook](../skill/reference/guide.md)
+
 ## Evaluate
 
 ### `/airtight review [target]`
@@ -39,6 +47,14 @@ Deterministic sweep across enabled domains, scored per domain
 *When to use:* Documents, does not fix. Use when the user wants the overall security posture or asks for a security check of the whole repository.
 
 [Playbook](../skill/reference/audit.md)
+
+### `/airtight diff [paths]`
+
+Scan only uncommitted or staged git diff hunks with fix previews
+
+*When to use:* Use when verifying that recent edits or staged changes did not introduce new vulnerabilities without scanning legacy code.
+
+[Playbook](../skill/reference/diff.md)
 
 ### `/airtight triage [report]`
 

@@ -167,7 +167,7 @@ function parse(argv) {
 }
 
 const ENGINE_VERBS = new Set([
-  'detect', 'rules', 'fix', 'map', 'correlate', 'mcp', 'findings', 'controls', 'context',
+  'detect', 'diff', 'guide', 'rules', 'fix', 'map', 'correlate', 'mcp', 'findings', 'controls', 'context',
   'hook', 'hooks', 'engine-probe', 'sbom', 'guard', 'shield', 'dashboard', 'ui', 'lsp',
 ]);
 
@@ -214,6 +214,8 @@ Harness management
 
 Analysis and posture
   npx airtight detect [paths]   scan for security findings (default: .)
+  npx airtight diff [paths]     scan only uncommitted/staged git diff hunks
+  npx airtight guide [topic]    pre-edit security invariants for a task/stack
   npx airtight rules            list loaded rules
   npx airtight fix [paths]      preview or apply automated surgical fixes
   npx airtight map [paths]      map HTTP entry points and nearby sinks

@@ -105,10 +105,12 @@ test('MCP server lists all Airtight tools with inputSchema', async () => {
 
     assert.strictEqual(client.responses.length, 1);
     const { tools } = client.responses[0].result;
-    assert.strictEqual(tools.length, 12);
+    assert.strictEqual(tools.length, 14);
 
     const names = tools.map((t) => t.name);
     assert.ok(names.includes('airtight_detect'));
+    assert.ok(names.includes('airtight_check_diff'));
+    assert.ok(names.includes('airtight_guide'));
     assert.ok(names.includes('airtight_map'));
     assert.ok(names.includes('airtight_correlate'));
     assert.ok(names.includes('airtight_rules'));
@@ -298,4 +300,33 @@ test('MCP server executes airtight_dashboard', async () => {
     client.close();
   }
 });
+
+test('MCP server executes airtight_guide and returns pre-edit invariants', async () => {
+  const client = createMockMcpClient();
+  try {
+    await client.send({
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: {
+        name: 'airtight_guide',
+        arguments: {
+          query: 'jwt auth',
+          stack: 'express',
+          format: 'json',
+        },
+      },
+    });
+
+    assert.strictEqual(client.responses.length, 1);
+    const guideRes = client.responses[0].result;
+    const data = JSON.parse(guideRes.content[0].text);
+    assert.ok(data.matchedTopics.some((t) => t.id === 'auth'));
+    assert.ok(data.frameworks.some((f) => f.id === 'express'));
+    assert.ok(data.matchedTopics[0].invariants.length > 0);
+  } finally {
+    client.close();
+  }
+});
+
 

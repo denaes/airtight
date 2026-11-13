@@ -16,12 +16,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compileAll, immediateTier } from './rules.mjs';
 import { collectTargets, scanFiles } from './scan.mjs';
 import { loadConfig, buildFilter, loadCustomRules, applySeverityOverrides } from './config.mjs';
-import { renderJson, renderText } from './render.mjs';
+import { renderJson, renderText, renderCompact } from './render.mjs';
 import { renderSarif } from './render-sarif.mjs';
 import { generateCycloneDx } from './sbom.mjs';
 import { generateAttackSurfaceMap } from './map.mjs';
 import { correlateAttackSurface } from './correlate.mjs';
-import { applyFixes } from './fix.mjs';
+import { applyFixes, FIXERS } from './fix.mjs';
 import { runMcpServer } from './mcp.mjs';
 import { detectLockfiles, parseLockfile } from './lockfile.mjs';
 import { queryOsv } from './osv.mjs';
@@ -34,13 +34,17 @@ import { evaluateGuard } from './guard.mjs';
 import { runLspServer } from './lsp.mjs';
 import { scanWorkspaceShield } from './shield.mjs';
 import { compileDashboardData, renderTerminalDashboard } from './dashboard.mjs';
+import { scanDiff } from './diff.mjs';
+import { buildSecurityGuide, renderGuideText, renderGuideCompact } from './guide.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERSION = '0.10.0';
+export const VERSION = '0.11.0';
 
 const USAGE = `airtight ${VERSION} — deterministic security rule engine
 
   airtight detect [paths...]        scan for security findings (default: .)
+  airtight diff [paths...]          scan only uncommitted/staged git diff hunks
+  airtight guide [topic...]         pre-edit security invariants for a task/stack
   airtight rules                    list loaded rules
   airtight fix [paths...]           preview or apply automated surgical fixes
   airtight map [paths...]           map HTTP entry points and nearby sinks
@@ -59,8 +63,12 @@ const USAGE = `airtight ${VERSION} — deterministic security rule engine
   airtight engine-probe             launcher handshake
 
 Options
-  --format <type>        output format: text, json, sarif (default: text)
+  --format <type>        output format: text, json, sarif, compact (default: text)
   --json                 machine-readable output (alias for --format json)
+  --compact, --agent     token-optimized 1-line-per-finding output for AI agents
+  --staged               restrict diff scan to staged git index changes
+  --ref <git-ref>        diff against a specific git ref (for airtight diff)
+  --stack <framework>    target framework for airtight guide (e.g. express, nextjs, fastapi)
   --dry-run              preview unified diffs without modifying files
   --rule <id>            restrict fix to a specific rule
   --with-exposure        annotate route discovery with IaC exposure
@@ -120,6 +128,7 @@ function loadRules(env) {
 const FLAGS_WITH_VALUES = new Set([
   '--tier', '--pack', '--status', '--framework', '--reason', '--approver',
   '--expires', '--fingerprint', '--baseline', '--since', '--format', '--rule',
+  '--ref', '--stack',
 ]);
 
 function getChangedFilesSince(root, ref) {
@@ -152,11 +161,18 @@ function getChangedFilesSince(root, ref) {
 }
 
 function parseArgs(argv) {
-  const opts = { json: false, format: null, tier: null, packs: [], useConfig: true, paths: [], flags: {} };
+  const opts = { json: false, compact: false, format: null, tier: null, packs: [], useConfig: true, paths: [], flags: {} };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--json') { opts.json = true; opts.format = 'json'; }
-    else if (a === '--format') opts.format = argv[++i];
+    else if (a === '--compact' || a === '--agent') { opts.compact = true; opts.format = opts.format || 'compact'; }
+    else if (a === '--format') {
+      opts.format = argv[++i];
+      if (opts.format === 'compact') opts.compact = true;
+      if (opts.format === 'json') opts.json = true;
+    }
+    else if (a === '--staged' || a === '--cached') opts.flags.staged = true;
+    else if (a === '--sanitize' || a === '--clean') opts.flags.sanitize = true;
     else if (a === '--no-config') opts.useConfig = false;
     else if (a === '--dry-run') opts.flags['dry-run'] = true;
     else if (a === '--pack') opts.packs.push(argv[++i]);
@@ -289,19 +305,98 @@ function runScan(opts, env, { defaultPaths = ['.'] } = {}) {
 
 function cmdDetect(argv, io, env) {
   const opts = parseArgs(argv);
-  const format = opts.format || (opts.json ? 'json' : 'text');
-  if (format !== 'text' && format !== 'json' && format !== 'sarif') {
-    throw new Error(`unknown output format: "${format}" (expected: text, json, sarif)`);
+  const format = opts.format || (opts.json ? 'json' : opts.compact ? 'compact' : 'text');
+  if (format !== 'text' && format !== 'json' && format !== 'sarif' && format !== 'compact') {
+    throw new Error(`unknown output format: "${format}" (expected: text, json, sarif, compact)`);
   }
   const { findings, vault, meta, rules } = runScan(opts, env);
   if (format === 'sarif') {
     io.out(renderSarif({ findings, vault, meta, rules, version: VERSION }));
   } else if (format === 'json') {
     io.out(renderJson({ findings, vault, meta }));
+  } else if (format === 'compact') {
+    io.out(renderCompact({ findings, vault, meta, fixableRules: new Set(Object.keys(FIXERS)) }));
   } else {
     io.out(renderText({ findings, vault, meta }));
   }
   return findings.length > 0 ? 2 : 0;
+}
+
+function cmdDiff(argv, io, env) {
+  const opts = parseArgs(argv);
+  const format = opts.format || (opts.json ? 'json' : opts.compact ? 'compact' : 'text');
+  if (format !== 'text' && format !== 'json' && format !== 'compact') {
+    throw new Error(`unknown output format: "${format}" (expected: text, json, compact)`);
+  }
+  const root = process.cwd();
+  let rules = loadRules(env);
+  const config = opts.useConfig ? loadConfig(root) : { detector: {} };
+  const isSuppressed = opts.useConfig ? buildFilter(config) : null;
+
+  if (opts.useConfig && config.rulePaths?.length > 0) {
+    try {
+      rules = [...rules, ...loadCustomRules(root, config)];
+    } catch {}
+  }
+
+  if (opts.tier === 'immediate') rules = immediateTier(rules);
+  if (opts.packs.length) rules = rules.filter((r) => opts.packs.includes(r.pack));
+
+  const res = scanDiff({
+    root,
+    staged: Boolean(opts.flags.staged),
+    ref: opts.flags.ref || null,
+    paths: opts.paths,
+    rules,
+    config,
+    isSuppressed,
+  });
+
+  if (format === 'json') {
+    const payload = res.vault.scrubDeep({
+      version: 1,
+      staged: res.staged,
+      ref: res.ref,
+      changedFiles: res.changedFiles,
+      ...res.meta,
+      findings: res.findings,
+    });
+    io.out(JSON.stringify(payload, null, 2));
+  } else if (format === 'compact') {
+    io.out(renderCompact({
+      findings: res.findings,
+      vault: res.vault,
+      meta: res.meta,
+      fixableRules: new Set(Object.keys(FIXERS)),
+    }));
+  } else {
+    io.out(renderText({ findings: res.findings, vault: res.vault, meta: res.meta }));
+    const fixableCount = res.findings.filter((f) => f.fixAvailable).length;
+    if (fixableCount > 0) {
+      io.out(`\n[tip] ${fixableCount} finding(s) in this diff have automated surgical fixes (` + '`airtight fix --dry-run`' + ').');
+    }
+  }
+  return res.findings.length > 0 ? 2 : 0;
+}
+
+function cmdGuide(argv, io, env) {
+  const opts = parseArgs(argv);
+  const root = process.cwd();
+  let rules = [];
+  try { rules = loadRules(env); } catch {}
+
+  const query = opts.paths.join(' ');
+  const stack = opts.flags.stack || null;
+  const guide = buildSecurityGuide({ query, stack, root, rules });
+
+  if (opts.json || opts.format === 'json') {
+    io.out(JSON.stringify(guide, null, 2));
+  } else if (opts.compact || opts.format === 'compact') {
+    io.out(renderGuideCompact(guide));
+  } else {
+    io.out(renderGuideText(guide));
+  }
+  return 0;
 }
 
 function cmdRules(argv, io, env) {
@@ -362,6 +457,12 @@ function cmdFindings(argv, io, env) {
         .filter((r) => !opts.flags.status || r.status === opts.flags.status)
         .sort((a, b) => a.severity.localeCompare(b.severity) || a.id.localeCompare(b.id));
       if (opts.json) { io.out(JSON.stringify(records, null, 2)); return 0; }
+      if (opts.compact) {
+        for (const r of records) {
+          io.out(`[${r.severity.toUpperCase()}/${r.status}] ${r.location} ${r.rule} (${r.id}) — ${r.title}`);
+        }
+        return 0;
+      }
       for (const r of records) {
         io.out(`${r.id}  ${r.status.padEnd(9)} ${`${r.severity}/${r.confidence}`.padEnd(20)} ${r.location}`);
         io.out(`             ${r.rule} — ${r.title}`);
@@ -569,6 +670,18 @@ function cmdCorrelate(argv, io, env) {
   }
 
   const { summary, attackPaths, ingressRules, servicePorts } = correlation;
+  if (opts.compact) {
+    if (attackPaths.length === 0) {
+      io.out(`OK 0 exposed attack paths (${summary.totalRoutes} routes, ${summary.totalPublicIngressRules} public ingress)`);
+      return 0;
+    }
+    io.out(`FAIL ${attackPaths.length} exposed attack path(s)`);
+    for (const ap of attackPaths) {
+      io.out(`[CRITICAL] ${ap.routeFile}:${ap.sinkLine} ${ap.sinkType.toUpperCase()} via ${ap.method} ${ap.path} (port ${ap.exposedPort}, ${ap.publicIngress.cidr})`);
+    }
+    return 2;
+  }
+
   io.out('airtight: cross-layer exposure correlation');
   io.out(`  ingress rules: ${summary.totalPublicIngressRules} public, ${ingressRules.length - summary.totalPublicIngressRules} internal`);
   io.out(`  discovered service ports: ${servicePorts.length ? servicePorts.map((sp) => sp.port).join(', ') : 'none'}`);
@@ -688,6 +801,18 @@ function cmdShield(argv, io, env) {
     return result.threatsCount > 0 ? 2 : 0;
   }
 
+  if (opts.compact) {
+    if (result.threatsCount === 0) {
+      io.out(`OK 0 shield threats (${result.scannedFiles} files)`);
+      return 0;
+    }
+    io.out(`FAIL ${result.threatsCount} shield threat(s) (${result.scannedFiles} files)`);
+    for (const t of result.threats) {
+      io.out(`[${t.severity.toUpperCase()}] ${t.file}:${t.line} ${t.rule} (${t.cwe}) — ${t.remediation}`);
+    }
+    return 2;
+  }
+
   if (result.threatsCount === 0) {
     io.out(`airtight shield: clean across ${result.scannedFiles} file(s). No prompt poisoning or invisible unicode detected.`);
     return 0;
@@ -734,6 +859,8 @@ export function run(argv, io = defaultIo(), env = process.env) {
       case '-v': io.out(VERSION); return 0;
       case 'engine-probe': io.out(`airtight-engine ${VERSION}`); return 0;
       case 'detect': return cmdDetect(rest, io, env);
+      case 'diff': return cmdDiff(rest, io, env);
+      case 'guide': return cmdGuide(rest, io, env);
       case 'rules': return cmdRules(rest, io, env);
       case 'fix': return cmdFix(rest, io, env);
       case 'map': return cmdMap(rest, io, env);

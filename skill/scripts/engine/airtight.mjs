@@ -1075,12 +1075,12 @@ var require_foldFlowLines = __commonJS({
                 ch = text[i += 1];
                 overflow = true;
               }
-              const j = i > escEnd + 1 ? i - 2 : escStart - 1;
-              if (escapedFolds[j])
+              const j2 = i > escEnd + 1 ? i - 2 : escStart - 1;
+              if (escapedFolds[j2])
                 return text;
-              folds.push(j);
-              escapedFolds[j] = true;
-              end = j + endStep;
+              folds.push(j2);
+              escapedFolds[j2] = true;
+              end = j2 + endStep;
               split = void 0;
             } else {
               overflow = true;
@@ -7371,9 +7371,9 @@ var require_dist = __commonJS({
 });
 
 // engine/src/cli.mjs
-import { execFileSync as execFileSync2 } from "node:child_process";
-import { readFileSync as readFileSync18, realpathSync as realpathSync2, statSync as statSync10, readdirSync as readdirSync6, existsSync as existsSync12 } from "node:fs";
-import { dirname as dirname10, join as join16, resolve as resolve10 } from "node:path";
+import { execFileSync as execFileSync3 } from "node:child_process";
+import { readFileSync as readFileSync19, realpathSync as realpathSync2, statSync as statSync11, readdirSync as readdirSync6, existsSync as existsSync13 } from "node:fs";
+import { dirname as dirname10, join as join17, resolve as resolve11 } from "node:path";
 import { fileURLToPath as fileURLToPath4, pathToFileURL } from "node:url";
 
 // engine/src/findings.mjs
@@ -8225,11 +8225,11 @@ var Scanner = class {
     for (; ; ) {
       if (this.eof()) break;
       const lineStart = this.i;
-      let j = this.i;
-      while (j < this.s.length && (this.s[j] === " " || this.s[j] === "	")) j += 1;
-      if (this.s.startsWith(tag, j)) {
+      let j2 = this.i;
+      while (j2 < this.s.length && (this.s[j2] === " " || this.s[j2] === "	")) j2 += 1;
+      if (this.s.startsWith(tag, j2)) {
         const body = this.s.slice(start, lineStart);
-        this.advance(j + tag.length - this.i);
+        this.advance(j2 + tag.length - this.i);
         return body;
       }
       while (!this.eof() && this.peek() !== "\n") this.advance();
@@ -8900,9 +8900,9 @@ function traceProjectTaint(fileContentMap) {
                       propagated = true;
                       const targetLines = fileLinesMap.get(targetFile);
                       if (targetLines) {
-                        for (let j = targetFnDef.line - 1; j < targetLines.length; j++) {
-                          const tLine = targetLines[j];
-                          const tLineNo = j + 1;
+                        for (let j2 = targetFnDef.line - 1; j2 < targetLines.length; j2++) {
+                          const tLine = targetLines[j2];
+                          const tLineNo = j2 + 1;
                           const assignMatch = /^\s*(?:(?:const|let|var|string|var|val|\$)\s+)?([$a-zA-Z_]\w*)\s*(?::=|=)\s*(.+)$/.exec(tLine);
                           if (assignMatch) {
                             const destVar = assignMatch[1];
@@ -9319,6 +9319,24 @@ function renderText({ findings, vault, meta }) {
     out.push("");
   }
   return vault.scrub(out.join("\n").trimEnd());
+}
+function renderCompact({ findings, vault, meta, fixableRules = null }) {
+  const baselineNote = meta?.baselineIgnored ? ` (${meta.baselineIgnored} baselined)` : "";
+  if (findings.length === 0) {
+    return vault.scrub(`OK 0 findings (${meta?.filesScanned ?? 0} files)${baselineNote}`);
+  }
+  const byFile = new Set(findings.map((f) => f.file));
+  const counts = tally(findings);
+  const out = [
+    `FAIL ${findings.length} finding(s) in ${byFile.size} file(s) (${counts})${baselineNote}`
+  ];
+  for (const f of findings) {
+    const cwe = f.cwe ? ` (${f.cwe})` : "";
+    const taint = f.taintPath ? ` [taint: ${f.taintPath}]` : "";
+    const fixable = f.fixAvailable || fixableRules && fixableRules.has(f.rule) ? " [FIXABLE]" : "";
+    out.push(`[${f.priority}/${f.severity.toUpperCase()}] ${f.file}:${f.line} ${f.rule}${cwe}${taint}${fixable} \u2014 ${f.fix}`);
+  }
+  return vault.scrub(out.join("\n"));
 }
 function tally(findings) {
   const counts = {};
@@ -10032,8 +10050,8 @@ function parseFastifyRoutes(content, lines, relPath) {
       let path = "/";
       let handler = "anonymous";
       const maxJ = Math.min(lines.length, i + 10);
-      for (let j = i; j < maxJ; j += 1) {
-        const sub = lines[j];
+      for (let j2 = i; j2 < maxJ; j2 += 1) {
+        const sub = lines[j2];
         const mMethod = /method\s*:\s*['"`]([A-Za-z]+)['"`]/.exec(sub) || /method\s*:\s*\[\s*['"`]([A-Za-z]+)['"`]/.exec(sub);
         if (mMethod) method = mMethod[1].toUpperCase();
         const mUrl = /(?:url|path)\s*:\s*['"`]([^'"`]+)['"`]/.exec(sub);
@@ -10145,8 +10163,8 @@ function parseNextJsRoutes(content, lines, relPath) {
       if (mFunc) {
         const actionName = mFunc[1];
         let hasUseServer = false;
-        for (let j = i + 1; j < Math.min(lines.length, i + 5); j += 1) {
-          const trimmed = lines[j].trim();
+        for (let j2 = i + 1; j2 < Math.min(lines.length, i + 5); j2 += 1) {
+          const trimmed = lines[j2].trim();
           if (!trimmed || trimmed === "{") continue;
           if (/^['"]use server['"]\s*;?$/.test(trimmed)) {
             hasUseServer = true;
@@ -10199,15 +10217,15 @@ function parseNestJsRoutes(content, lines, relPath) {
       let handlerName = "anonymous";
       let paramText = "";
       const maxJ = Math.min(lines.length, i + 10);
-      for (let j = i + 1; j < maxJ; j += 1) {
-        const subLine = lines[j];
+      for (let j2 = i + 1; j2 < maxJ; j2 += 1) {
+        const subLine = lines[j2];
         if (subLine.includes("@Controller")) break;
         const mHandler = /(?:public\s+|private\s+|protected\s+)?(?:async\s+)?([a-zA-Z0-9_$]+)\s*\(([\s\S]*)/.exec(subLine);
         if (mHandler && !subLine.trim().startsWith("@")) {
           handlerName = mHandler[1];
           let collected = mHandler[2];
           if (!collected.includes(")")) {
-            for (let k = j + 1; k < Math.min(lines.length, j + 10); k += 1) {
+            for (let k = j2 + 1; k < Math.min(lines.length, j2 + 10); k += 1) {
               collected += " " + lines[k];
               if (lines[k].includes(")")) break;
             }
@@ -10442,8 +10460,8 @@ function parseFlaskRoutes(lines, relPath) {
       const path = m[3];
       const rawMethods = m[4];
       let handlerName = "anonymous";
-      for (let j = i + 1; j < Math.min(lines.length, i + 6); j += 1) {
-        const defMatch = /(?:async\s+)?def\s+([a-zA-Z0-9_]+)\s*\(/.exec(lines[j]);
+      for (let j2 = i + 1; j2 < Math.min(lines.length, i + 6); j2 += 1) {
+        const defMatch = /(?:async\s+)?def\s+([a-zA-Z0-9_]+)\s*\(/.exec(lines[j2]);
         if (defMatch) {
           handlerName = defMatch[1];
           break;
@@ -10474,8 +10492,8 @@ function parseFastApiRoutes(lines, relPath) {
       const method = m[2].toUpperCase();
       const path = m[4];
       let handlerName = "anonymous";
-      for (let j = i + 1; j < Math.min(lines.length, i + 6); j += 1) {
-        const defMatch = /(?:async\s+)?def\s+([a-zA-Z0-9_]+)\s*\(/.exec(lines[j]);
+      for (let j2 = i + 1; j2 < Math.min(lines.length, i + 6); j2 += 1) {
+        const defMatch = /(?:async\s+)?def\s+([a-zA-Z0-9_]+)\s*\(/.exec(lines[j2]);
         if (defMatch) {
           handlerName = defMatch[1];
           break;
@@ -10580,9 +10598,9 @@ function parseSpringRoutes(lines, relPath) {
       }
       if (!fullPath) fullPath = "/";
       let handlerName = "anonymous";
-      for (let j = i + 1; j < Math.min(lines.length, i + 6); j += 1) {
-        const mMethodDef = /(?:public|protected|private)?\s*(?:[\w<>\[\],\s]+\s+)+([a-zA-Z0-9_]+)\s*\(/.exec(lines[j]);
-        if (mMethodDef && !lines[j].includes("class ")) {
+      for (let j2 = i + 1; j2 < Math.min(lines.length, i + 6); j2 += 1) {
+        const mMethodDef = /(?:public|protected|private)?\s*(?:[\w<>\[\],\s]+\s+)+([a-zA-Z0-9_]+)\s*\(/.exec(lines[j2]);
+        if (mMethodDef && !lines[j2].includes("class ")) {
           handlerName = mMethodDef[1];
           break;
         }
@@ -11774,8 +11792,8 @@ function applyFixes(targetPaths = ["."], {
 
 // engine/src/mcp.mjs
 import { createInterface } from "node:readline";
-import { readFileSync as readFileSync13, existsSync as existsSync8 } from "node:fs";
-import { dirname as dirname6, join as join11, resolve as resolve8 } from "node:path";
+import { readFileSync as readFileSync14, existsSync as existsSync9 } from "node:fs";
+import { dirname as dirname6, join as join12, resolve as resolve9 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // engine/src/osv.mjs
@@ -11929,10 +11947,10 @@ async function queryOsv(dependencies, { cacheDir, offline = false, timeoutMs = 3
         if (res.ok) {
           const data = await res.json();
           if (data?.results && Array.isArray(data.results)) {
-            for (let j = 0; j < batch.length; j++) {
-              const dep = batch[j];
+            for (let j2 = 0; j2 < batch.length; j2++) {
+              const dep = batch[j2];
               const cacheKey2 = `${dep.ecosystem}:${dep.name}@${dep.version}`;
-              const vulns = data.results[j]?.vulns || [];
+              const vulns = data.results[j2]?.vulns || [];
               cache2[cacheKey2] = vulns;
             }
             cacheUpdated = true;
@@ -12705,23 +12723,702 @@ function renderTerminalDashboard(data) {
   return out.join("\n");
 }
 
+// engine/src/diff.mjs
+import { execFileSync as execFileSync2 } from "node:child_process";
+import { statSync as statSync8 } from "node:fs";
+import { relative as relative8, resolve as resolve8 } from "node:path";
+function parseUnifiedZeroDiff(diffText) {
+  const fileRanges = /* @__PURE__ */ new Map();
+  let currentFile = null;
+  for (const rawLine of diffText.split("\n")) {
+    const line = rawLine.replace(/\r$/, "");
+    if (line.startsWith("+++ ")) {
+      const target = line.slice(4).trim();
+      if (target === "/dev/null") {
+        currentFile = null;
+      } else {
+        currentFile = target.startsWith("b/") ? target.slice(2) : target;
+      }
+      continue;
+    }
+    if (currentFile && line.startsWith("@@ ")) {
+      const match = /^@@\s+-[0-9]+(?:,[0-9]+)?\s+\+([0-9]+)(?:,([0-9]+))?\s+@@/.exec(line);
+      if (match) {
+        const start = Number.parseInt(match[1], 10);
+        const count = match[2] !== void 0 ? Number.parseInt(match[2], 10) : 1;
+        if (count > 0) {
+          if (!fileRanges.has(currentFile)) fileRanges.set(currentFile, []);
+          fileRanges.get(currentFile).push({ start, end: start + count - 1 });
+        }
+      }
+    }
+  }
+  return fileRanges;
+}
+function getDiffLineRanges(root, { staged = false, ref = null, paths = [] } = {}) {
+  const rangesByAbsPath = /* @__PURE__ */ new Map();
+  const addRange = (absPath, range) => {
+    try {
+      if (!statSync8(absPath).isFile()) return;
+    } catch {
+      return;
+    }
+    if (!rangesByAbsPath.has(absPath)) rangesByAbsPath.set(absPath, []);
+    rangesByAbsPath.get(absPath).push(range);
+  };
+  let diffOutput = "";
+  try {
+    if (staged) {
+      diffOutput = execFileSync2("git", ["diff", "--staged", "--unified=0", "--no-color"], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+    } else if (ref) {
+      diffOutput = execFileSync2("git", ["diff", "--unified=0", "--no-color", ref], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+    } else {
+      try {
+        diffOutput = execFileSync2("git", ["diff", "--unified=0", "--no-color", "HEAD"], {
+          cwd: root,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"]
+        });
+      } catch {
+        const unstaged = execFileSync2("git", ["diff", "--unified=0", "--no-color"], {
+          cwd: root,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"]
+        });
+        const cached = execFileSync2("git", ["diff", "--staged", "--unified=0", "--no-color"], {
+          cwd: root,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"]
+        });
+        diffOutput = `${unstaged}
+${cached}`;
+      }
+    }
+  } catch (err) {
+    const msg = err.stderr ? err.stderr.toString().trim() : err.message;
+    throw new Error(`git diff failed: ${msg}`);
+  }
+  const parsed = parseUnifiedZeroDiff(diffOutput);
+  for (const [relPath, ranges] of parsed.entries()) {
+    const abs = resolve8(root, relPath);
+    for (const r of ranges) addRange(abs, r);
+  }
+  if (!staged) {
+    try {
+      const untrackedOut = execFileSync2("git", ["ls-files", "--others", "--exclude-standard"], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+      for (const rel of untrackedOut.split("\n").map((s) => s.trim()).filter(Boolean)) {
+        const abs = resolve8(root, rel);
+        addRange(abs, { start: 1, end: Number.MAX_SAFE_INTEGER });
+      }
+    } catch {
+    }
+  }
+  if (paths && paths.length > 0) {
+    const targetPaths = paths.map((p) => resolve8(root, p));
+    for (const abs of [...rangesByAbsPath.keys()]) {
+      const matches = targetPaths.some((t) => abs === t || abs.startsWith(t.endsWith("/") ? t : `${t}/`));
+      if (!matches) rangesByAbsPath.delete(abs);
+    }
+  }
+  return rangesByAbsPath;
+}
+function scanDiff({
+  root = process.cwd(),
+  staged = false,
+  ref = null,
+  paths = [],
+  rules = [],
+  config = { detector: {} },
+  isSuppressed = null
+} = {}) {
+  const rangesByAbsPath = getDiffLineRanges(root, { staged, ref, paths });
+  const files = [...rangesByAbsPath.keys()];
+  const scanned = scanFiles({ root, files, rules, config, isSuppressed });
+  let findings = scanned.findings.filter((f) => {
+    const abs = resolve8(root, f.file);
+    const ranges = rangesByAbsPath.get(abs);
+    if (!ranges || ranges.length === 0) return false;
+    return ranges.some((r) => f.line >= r.start && f.line <= r.end);
+  });
+  if (config?.severityOverrides && Object.keys(config.severityOverrides).length > 0) {
+    findings = applySeverityOverrides(findings, config.severityOverrides);
+  }
+  const fixDiffCache = /* @__PURE__ */ new Map();
+  for (const f of findings) {
+    const hasFixer = Boolean(FIXERS[f.rule]);
+    f.fixAvailable = hasFixer;
+    if (hasFixer) {
+      const key = `${f.file}::${f.rule}`;
+      if (!fixDiffCache.has(key)) {
+        try {
+          const preview = applyFixes([resolve8(root, f.file)], {
+            root,
+            dryRun: true,
+            ruleFilter: f.rule,
+            rules
+          });
+          const diffEntry = preview.diffs?.[0]?.diff || null;
+          fixDiffCache.set(key, diffEntry);
+        } catch {
+          fixDiffCache.set(key, null);
+        }
+      }
+      const suggested = fixDiffCache.get(key);
+      if (suggested) f.suggestedFixDiff = suggested;
+    }
+  }
+  const changedFiles = files.map((abs) => relative8(root, abs) || abs);
+  return {
+    ...scanned,
+    findings,
+    changedFiles,
+    staged,
+    ref: ref || (staged ? "--staged" : "HEAD"),
+    meta: {
+      filesScanned: files.length - scanned.skipped.length,
+      changedFilesCount: changedFiles.length,
+      rulesApplied: rules.length
+    }
+  };
+}
+
+// engine/src/guide.mjs
+import { existsSync as existsSync8, readFileSync as readFileSync13 } from "node:fs";
+import { join as join11 } from "node:path";
+var j = (...parts) => parts.join("");
+var SECURITY_TOPICS = {
+  sql: {
+    id: "sql",
+    title: "SQL & Database Queries",
+    cwe: "CWE-89",
+    keywords: ["sql", "database", "db", "postgres", "mysql", "sqlite", "prisma", "sequelize", "typeorm", "knex", "sqlalchemy", "query", "pagination", "order by"],
+    packs: ["js", "py", "go", "java", "php", "csharp", "ruby"],
+    rulePatterns: [/sql/i, /query/i, /nosql/i],
+    invariants: [
+      "Bind every runtime value via parameterized placeholders ($1, ?, :name, %s); never interpolate variables into SQL strings.",
+      "SQL parameters cannot bind identifiers (column names, table names, ASC/DESC). Map dynamic sort/filter keys against a strict, hardcoded allowlist object before interpolating.",
+      "Escape LIKE wildcards (%, _) in user search terms before wrapping in %...%.",
+      "Always scope queries by the authenticated tenant/organization ID in the WHERE clause."
+    ],
+    forbiddenSinks: [
+      j("db.query", "(`SELECT ... WHERE id = $", "{id}`)"),
+      j("cursor.execute", `(f"SELECT ... WHERE name = '{name}'")`),
+      j("prisma.$queryRaw", "Unsafe(`SELECT ... $", "{input}`)"),
+      j("db.Raw", '("SELECT ... " + userSort)')
+    ],
+    securePatterns: [
+      'JS/TS (pg): await pool.query("SELECT id, email FROM users WHERE org_id = $1 AND id = $2", [orgId, userId])',
+      "Prisma: await prisma.$queryRaw`SELECT id FROM users WHERE email = ${email}` (tagged template, never $queryRawUnsafe)",
+      'Python (psycopg/DB-API): cursor.execute("SELECT * FROM items WHERE org_id = %s AND id = %s", (org_id, item_id))',
+      'Go (database/sql): db.QueryContext(ctx, "SELECT id FROM accounts WHERE tenant_id = $1", tenantID)'
+    ]
+  },
+  auth: {
+    id: "auth",
+    title: "Authentication, JWTs & Session Management",
+    cwe: "CWE-287",
+    keywords: ["auth", "authentication", "jwt", "token", "session", "cookie", "login", "password", "bcrypt", "argon2", "hmac", "signature"],
+    packs: ["js", "py", "go", "java", "php", "csharp", "crypto", "secret"],
+    rulePatterns: [/jwt/i, /cookie/i, /password/i, /timing/i, /session/i, /auth/i],
+    invariants: [
+      j('Always pass an explicit algorithms allowlist (e.g., algorithms: ["RS256"] or ["HS256"]) to ', "jwt.", "verify; never allow the unsigned none algorithm or algorithm confusion."),
+      j("Never call ", "jwt.", "decode without signature verification to make authorization or identity decisions."),
+      'Set httpOnly: true, secure: true, and sameSite: "lax" (or "strict") on all session or auth cookies.',
+      "Compare secrets, webhook HMACs, and API tokens using constant-time comparison (crypto.timingSafeEqual / hmac.compare_digest).",
+      "Hash passwords exclusively with Argon2id, bcrypt, or scrypt; never SHA-256/MD5."
+    ],
+    forbiddenSinks: [
+      j("jwt.", "decode(token) without signature verification"),
+      j("jwt.", "verify(token, secret, { ", 'algorithms: ["no', 'ne", "HS256"] })'),
+      j("res.cookie", '("session", val) without httpOnly/secure/sameSite'),
+      "if (providedSignature === expectedSignature)"
+    ],
+    securePatterns: [
+      j("JWT Verify (Node): ", "jwt.", 'verify(token, process.env.JWT_PUBLIC_KEY, { algorithms: ["RS256"], issuer: "https://auth.example.com" })'),
+      'Cookie (Express): res.cookie("sid", token, { httpOnly: true, secure: true, sameSite: "lax", maxAge: 3600000 })',
+      "Timing-Safe Compare (Node): crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b)) (check byte lengths match first)"
+    ]
+  },
+  oauth: {
+    id: "oauth",
+    title: "OAuth 2.0, OIDC & Redirect Flows",
+    cwe: "CWE-352",
+    keywords: ["oauth", "oidc", "sso", "callback", "redirect", "redirect_uri", "pkce", "state"],
+    packs: ["js", "py", "go", "java"],
+    rulePatterns: [/redirect/i, /oauth/i, /csrf/i],
+    invariants: [
+      "Generate a cryptographically random `state` nonce, bind it to the browser session cookie, and verify it on `/callback` before exchanging the authorization code.",
+      "Enforce PKCE (S256 code_challenge) on all authorization code flows.",
+      "Validate post-login `returnTo` / `next` URLs to ensure they are relative paths starting with a single `/` (and not `//` or `https://evil.com`).",
+      "Never link an unverified `email` claim from a social OAuth provider to an existing password account without confirming `email_verified === true`."
+    ],
+    forbiddenSinks: [
+      j("res.", "redirect(", "req.query.next)"),
+      "Redirect URI suffix/substring matching (.includes() or .endsWith())",
+      "Exchanging OAuth code without verifying req.query.state === req.cookies.oauth_state"
+    ],
+    securePatterns: [
+      'Safe Relative Redirect: const safeNext = (typeof next === "string" && next.startsWith("/") && !next.startsWith("//")) ? next : "/dashboard";',
+      "Exact Redirect URI Match: ALLOWED_REDIRECT_URIS.includes(redirectUri)"
+    ]
+  },
+  tenancy: {
+    id: "tenancy",
+    title: "Authorization, IDOR & Multi-Tenancy Isolation",
+    cwe: "CWE-639",
+    keywords: ["idor", "tenancy", "tenant", "authz", "authorization", "rbac", "acl", "permission", "organization", "org_id", "ownership"],
+    packs: ["js", "py", "go", "java", "ruby", "php"],
+    rulePatterns: [/mass-assignment/i, /idor/i, /auth/i],
+    invariants: [
+      "Derive actor identity (`userId`, `orgId`, `role`) exclusively from the verified session/token on the server \u2014 never from `req.body`, `req.query`, or unverified headers.",
+      "Scope every read, update, and delete query by BOTH the resource ID and the authenticated tenant/owner ID (`WHERE id = $1 AND org_id = $2`).",
+      "Verify authorization on every step of a multi-step or batch mutation, including every foreign key referenced in the request payload.",
+      "Explicitly pick allowed fields on create/update rather than passing `req.body` directly into ORM create/update methods (mass assignment)."
+    ],
+    forbiddenSinks: [
+      "Model.findById(req.params.id) without tenant/owner predicate",
+      j("User.create(", "req.body) / Object.assign(user, ", "req.body)"),
+      'const orgId = req.body.orgId || req.headers["x-org-id"]'
+    ],
+    securePatterns: [
+      "Tenant-Scoped Lookup: const doc = await db.document.findFirst({ where: { id: req.params.id, orgId: req.auth.orgId } });",
+      "Explicit Field Allowlist: const { title, body } = req.body; await db.post.update({ where: { id, authorId: req.user.id }, data: { title, body } });"
+    ]
+  },
+  upload: {
+    id: "upload",
+    title: "File Uploads, Archives & Path Traversal",
+    cwe: "CWE-22",
+    keywords: ["upload", "file", "archive", "zip", "tar", "extract", "path", "traversal", "filesystem", "readfile", "writefile", "s3", "storage"],
+    packs: ["js", "py", "go", "java", "php", "csharp"],
+    rulePatterns: [/path-traversal/i, /zip-slip/i, /tar/i, /upload/i, /sendfile/i],
+    invariants: [
+      "Never pass user-supplied filenames directly to `path.join` or `fs` calls; generate a random UUID storage key or strip directory components with `path.basename`.",
+      "Canonicalize the resolved target path with `path.resolve(baseDir, input)` and assert it starts with `path.resolve(baseDir) + path.sep` before any read/write.",
+      "When extracting ZIP/TAR archives, validate every entry path against Zip Slip (`!resolvedEntry.startsWith(resolvedDest + path.sep)`) and reject symlinks/hardlinks.",
+      "Serve user uploads from a separate sandbox domain or with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff` to prevent stored XSS."
+    ],
+    forbiddenSinks: [
+      j("fs.readFileSync(", "path.join(UPLOAD_DIR, ", "req.query.file))"),
+      j("entry.pipe(", "fs.createWriteStream(", "path.join(destDir, entry.path))) without prefix check"),
+      j("tar.", 'extractall(path=dest) in Python without filter="data"')
+    ],
+    securePatterns: [
+      'Canonical Path Guard (JS): const safePath = path.resolve(BASE_DIR, userFile); if (!safePath.startsWith(path.resolve(BASE_DIR) + path.sep)) throw new Error("Path traversal");',
+      'Python Tarfile (3.12+): tar.extractall(path=dest_dir, filter="data")'
+    ]
+  },
+  ssrf: {
+    id: "ssrf",
+    title: "SSRF, Outbound Fetch & Webhook Delivery",
+    cwe: "CWE-918",
+    keywords: ["ssrf", "fetch", "axios", "http", "url", "webhook", "proxy", "scrape", "import", "metadata"],
+    packs: ["js", "py", "go", "java", "php", "csharp"],
+    rulePatterns: [/ssrf/i, /fetch/i, /request/i],
+    invariants: [
+      'Parse user-supplied URLs with `new URL(input)` and enforce `protocol === "https:"` (or `"http:"` if explicitly required).',
+      "Resolve the target hostname and block private/loopback/link-local ranges (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `::1`, `fc00::/7`, `fe80::/10`) at the custom socket lookup / `http.Agent` layer to prevent DNS rebinding.",
+      'Disable automatic HTTP redirects (`redirect: "error"` or `maxRedirects: 0`) or re-validate every redirect hop against the IP blocklist.',
+      "Never return the raw upstream HTTP response body or status headers directly to an unauthenticated caller."
+    ],
+    forbiddenSinks: [
+      j("await fetch(", "req.body.webhookUrl)"),
+      j("axios.get(", "req.query.url)"),
+      j("requests.get(", "user_url, allow_redirects=True)")
+    ],
+    securePatterns: [
+      'Strict Host Allowlist: const u = new URL(inputUrl); if (u.protocol !== "https:" || !ALLOWED_HOSTS.has(u.hostname)) throw new Error("Disallowed host");',
+      'Disable Redirects: await fetch(validatedUrl, { redirect: "error", signal: AbortSignal.timeout(5000) });'
+    ]
+  },
+  shell: {
+    id: "shell",
+    title: "Subprocess & Command Execution",
+    cwe: "CWE-78",
+    keywords: ["shell", "exec", "spawn", "command", "child_process", "subprocess", "popen", "system", "bash", "sh"],
+    packs: ["js", "py", "go", "java", "php", "ruby", "csharp"],
+    rulePatterns: [/exec/i, /command/i, /shell/i, /subprocess/i, /popen/i],
+    invariants: [
+      j("Never pass user input into a shell command string (exec, execSync, os.system, subprocess with ", "shell=", "True)."),
+      j("Always use argument-array APIs (execFile, spawn with ", "shell: false, subprocess.run([cmd, arg1, arg2]))."),
+      "Pass `--` before positional user arguments or reject values starting with `-` to prevent argument/flag injection (e.g., `git`, `tar`, `rg`)."
+    ],
+    forbiddenSinks: [
+      j("ex", "ec(`convert $", "{req.file.path} out.png`)"),
+      j("spa", 'wn("git", ["clone", userRepo], { ', "shell: tr", "ue })"),
+      j('subprocess.run(f"ffmpeg -i {input_file}", ', "shell=Tr", "ue)")
+    ],
+    securePatterns: [
+      'Node.js: execFileSync("git", ["diff", "--", userFilePath], { stdio: ["ignore", "pipe", "pipe"] })',
+      'Python: subprocess.run(["git", "diff", "--", user_file_path], check=True, shell=False)'
+    ]
+  },
+  llm: {
+    id: "llm",
+    title: "LLM Integrations, AI Agents & MCP Tools",
+    cwe: "CWE-77",
+    keywords: ["llm", "ai", "agent", "prompt", "mcp", "openai", "anthropic", "claude", "tool", "rag", "embedding"],
+    packs: ["ai", "js", "py"],
+    rulePatterns: [/ai\//i, /prompt/i, /eval/i, /exec/i],
+    invariants: [
+      "Treat all LLM output and retrieved RAG/document content as untrusted user input \u2014 never pass model output into code evaluation, shell execution, raw SQL, or unescaped HTML.",
+      "Enforce strict JSON schema validation and path/host allowlists inside every tool handler; the system prompt is not an authorization boundary.",
+      "Require explicit human confirmation before any state-changing, destructive, or external-communication tool call when untrusted content is in context.",
+      "Scope RAG vector retrieval queries by the authenticated user/tenant ID at the database filter layer."
+    ],
+    forbiddenSinks: [
+      j("ev", "al(llmResponse.code) / new Func", "tion(llmResponse)"),
+      j("exec", "Sync(toolCall.", "arguments.command)"),
+      "Agent with both untrusted content ingestion and unrestricted Write/Bash tools"
+    ],
+    securePatterns: [
+      'Guard Tool Evaluation: evaluateGuard({ tool: "bash", command: args.command }) before running agent shell commands.',
+      "Context Shielding: inspectContentForShield(externalMarkdown) before injecting external documents into prompt context."
+    ]
+  },
+  state: {
+    id: "state",
+    title: "Payments, Webhooks, Race Conditions & State Transitions",
+    cwe: "CWE-362",
+    keywords: ["payment", "stripe", "balance", "credit", "coupon", "race", "toctou", "idempotency", "transaction", "locking", "webhook"],
+    packs: ["js", "py", "go", "java"],
+    rulePatterns: [/webhook/i, /timing/i, /race/i],
+    invariants: [
+      "Never use read-then-write (`SELECT balance` -> `if (balance >= amount)` -> `UPDATE balance`) for balances, quotas, or single-use tokens. Use a single atomic conditional `UPDATE ... WHERE balance >= $1` or `SELECT ... FOR UPDATE` inside a transaction.",
+      "Verify webhook signatures (e.g., `stripe.webhooks.constructEvent`) against the raw, unparsed request body (`req.rawBody` / `express.raw()`) before processing.",
+      "Enforce uniqueness and idempotency at the database layer (`UNIQUE (coupon_id, user_id)` / idempotency key table) rather than in application memory."
+    ],
+    forbiddenSinks: [
+      "if (user.balance >= cost) { await db.user.update({ balance: user.balance - cost }); }",
+      "stripe.webhooks.constructEvent(JSON.stringify(req.body), sig, secret) (re-serialized JSON breaks HMAC)"
+    ],
+    securePatterns: [
+      "Atomic Balance Deduction: UPDATE wallets SET balance = balance - $1 WHERE user_id = $2 AND balance >= $1 RETURNING balance",
+      'Stripe Webhook Verification: stripe.webhooks.constructEvent(req.rawBody, req.headers["stripe-signature"], process.env.STRIPE_WEBHOOK_SECRET)'
+    ]
+  },
+  crypto: {
+    id: "crypto",
+    title: "Cryptography, Randomness, Secrets & TLS",
+    cwe: "CWE-327",
+    keywords: ["crypto", "encryption", "random", "token", "secret", "key", "tls", "ssl", "certificate", "hash", "md5", "sha1", "aes"],
+    packs: ["crypto", "secret", "js", "py", "go", "java"],
+    rulePatterns: [/crypto/i, /tls/i, /random/i, /cipher/i, /hash/i, /secret/i],
+    invariants: [
+      j("Generate tokens, nonces, and reset codes with CSPRNG (crypto.randomBytes, crypto.randomUUID, Python secrets); never ", "Math.", "random() or random.random()."),
+      "Use authenticated encryption (`AES-256-GCM` or `ChaCha20-Poly1305`) with a unique 12-byte nonce per encryption; never AES-ECB or unauthenticated CBC.",
+      j("Never disable TLS certificate validation (", "rejectUnauthorized: ", "false, NODE_TLS_REJECT_UNAUTHORIZED=", "0, verify=", "False, InsecureSkipVerify: ", "true)."),
+      "Load all API keys, private keys, and credentials from environment variables or a secret manager; never hardcode literals in source or tests."
+    ],
+    forbiddenSinks: [
+      j("Math.", "random().toString(36)"),
+      j('crypto.createCipheriv("aes-128-', 'ecb", ...)'),
+      j("rejectUnauthorized: ", "false / requests.get(url, verify=", "False)")
+    ],
+    securePatterns: [
+      'CSPRNG Token (Node): crypto.randomBytes(32).toString("hex")',
+      "CSPRNG Token (Python): secrets.token_urlsafe(32)"
+    ]
+  },
+  xss: {
+    id: "xss",
+    title: "XSS, HTML Rendering, CORS & CSRF",
+    cwe: "CWE-79",
+    keywords: ["xss", "html", "dom", "react", "dangerouslysetinnerhtml", "innerhtml", "template", "cors", "csrf", "csp", "header"],
+    packs: ["js", "py", "go", "java", "php"],
+    rulePatterns: [/xss/i, /innerhtml/i, /cors/i, /csrf/i, /template/i],
+    invariants: [
+      j("Never render unsanitized user HTML via ", "dangerouslySet", "InnerHTML, v-html, innerHTML, or mark_safe without passing it through DOMPurify/bleach first."),
+      "Validate user-supplied `href` / `src` attributes to allow only `https:`, `http:`, or `mailto:` schemes (blocking `javascript:` and `data:` URIs).",
+      "Never reflect the request `Origin` header into `Access-Control-Allow-Origin` with `Access-Control-Allow-Credentials: true` unless verified against an exact origin allowlist."
+    ],
+    forbiddenSinks: [
+      j("dangerouslySet", "InnerHTML={{ __html: userComment }}"),
+      j("el.inner", "HTML = req.query.msg"),
+      j('res.setHeader("Access-Control-Allow-Origin", ', "req.headers.origin)")
+    ],
+    securePatterns: [
+      j("Sanitized HTML: ", "dangerouslySet", "InnerHTML={{ __html: DOMPurify.sanitize(userHtml) }}"),
+      "Safe Link Scheme: const isSafeUrl = (u) => /^https?:\\/\\//i.test(u);"
+    ]
+  },
+  iac: {
+    id: "iac",
+    title: "Containers, Kubernetes, Terraform & CI/CD Pipelines",
+    cwe: "CWE-250",
+    keywords: ["docker", "dockerfile", "compose", "kubernetes", "k8s", "helm", "terraform", "iac", "aws", "s3", "iam", "ci", "github actions", "workflow"],
+    packs: ["dockerfile", "compose", "k8s", "terraform", "cfn", "ci", "gha"],
+    rulePatterns: [/^(?:dockerfile|compose|k8s|terraform|cfn|ci|gha)\//i],
+    invariants: [
+      'Run containers as a non-root `USER`, drop `ALL` capabilities, set `readOnlyRootFilesystem: true`, and never set `privileged: true` or `network_mode: "host"`.',
+      "Pin third-party GitHub Actions to full 40-character commit SHAs (`uses: owner/repo@<40-char-sha>`) and declare minimal `permissions: contents: read`.",
+      "Never interpolate `${{ github.event.pull_request.title }}` or issue/comment bodies directly inside a `run:` shell block in GitHub Actions; pass them via `env:` variables.",
+      "Enable encryption at rest (`encrypted = true` / `ServerSideEncryptionConfiguration`) and block public access (`0.0.0.0/0` on SSH/RDP/DB ports) across Terraform and CloudFormation."
+    ],
+    forbiddenSinks: [
+      'privileged: true / network_mode: "host"',
+      "uses: third-party/action@v1 (mutable tag)",
+      'run: echo "${{ github.event.issue.title }}"',
+      'cidr_blocks = ["0.0.0.0/0"] on port 22, 3389, 5432, 6379'
+    ],
+    securePatterns: [
+      'GitHub Actions Safe Env: env:\\n  PR_TITLE: ${{ github.event.pull_request.title }}\\nrun: echo "$PR_TITLE"',
+      'Container SecurityContext: securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, capabilities: { drop: ["ALL"] } }'
+    ]
+  }
+};
+var FRAMEWORK_GUIDES = {
+  express: {
+    id: "express",
+    name: "Express / Node.js",
+    invariants: [
+      "Mount authentication and tenant-context middleware at the router level (`router.use(requireAuth)`), not per-route where a new route can forget it.",
+      "Validate `req.body`, `req.query`, and `req.params` with a strict schema (Zod/Valibot) before reaching controller logic; reject unexpected object/array shapes.",
+      'Use `helmet()` for baseline security headers and configure `express.json({ limit: "100kb" })` to prevent payload DoS.'
+    ]
+  },
+  nextjs: {
+    id: "nextjs",
+    name: "Next.js (App Router & Server Actions)",
+    invariants: [
+      'Treat every `"use server"` function (Server Action) as a public POST endpoint: verify `await auth()` and validate arguments with Zod inside the function itself.',
+      "Never rely solely on `middleware.ts` for authorization; verify session and tenant ownership inside the data-access layer (`dal.ts`) and Route Handlers (`app/api/**/route.ts`).",
+      "Never prefix server secrets with `NEXT_PUBLIC_`; import `server-only` in modules that hold credentials or database clients."
+    ]
+  },
+  fastapi: {
+    id: "fastapi",
+    name: "FastAPI / Python",
+    invariants: [
+      "Enforce authentication via `Depends(get_current_user)` on the `APIRouter(dependencies=[...])` rather than relying on individual endpoint decorators.",
+      'Define explicit Pydantic response/request models (`model_config = ConfigDict(extra="forbid")`) so internal fields (`hashed_password`, `is_admin`) are never mass-assigned or serialized.',
+      "Run blocking I/O in `def` routes or `run_in_threadpool` and always pass `timeout=` to outbound `httpx.AsyncClient` / `requests` calls."
+    ]
+  },
+  django: {
+    id: "django",
+    name: "Django / DRF",
+    invariants: [
+      "Always chain `.filter(organization=request.user.organization)` on QuerySets; never look up by `pk` alone (`get_object_or_404(Model, pk=pk, organization=...)`).",
+      'In Django REST Framework, set explicit `fields = [...]` on every `ModelSerializer` (never `fields = "__all__"` on user-writable serializers) and ensure `has_object_permission` is called.',
+      "Never use `mark_safe()` or `|safe` on templates containing user-controlled fields."
+    ]
+  },
+  flask: {
+    id: "flask",
+    name: "Flask / Python",
+    invariants: [
+      "Never run with `debug=True` in production (`Werkzeug` interactive debugger allows arbitrary code execution).",
+      "Never call `render_template_string(user_template)` with user input incorporated into the template string (Server-Side Template Injection); pass variables as keyword arguments to `render_template()`."
+    ]
+  },
+  gin: {
+    id: "gin",
+    name: "Go (Gin / Echo / Chi / net/http)",
+    invariants: [
+      "Configure `http.Server` with explicit `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, and `IdleTimeout`, and wrap request bodies with `http.MaxBytesReader`.",
+      "Use `filepath.Clean` and verify `strings.HasPrefix(absTarget, absBase + string(filepath.Separator))` before serving files.",
+      "Propagate `r.Context()` into every database query (`db.QueryContext(ctx, ...)`) and outbound HTTP request."
+    ]
+  },
+  spring: {
+    id: "spring",
+    name: "Spring Boot / Java",
+    invariants: [
+      "Use `@PreAuthorize` with method security enabled (`@EnableMethodSecurity`) and bind tenant/user IDs from `SecurityContextHolder` / `@AuthenticationPrincipal`.",
+      "In JPA/Hibernate `@Query`, always use `:param` binding; never concatenate strings into JPQL or native queries.",
+      "Disable XML external entities (`FEATURE_SECURE_PROCESSING`, disallow `DOCTYPE`) on all `DocumentBuilderFactory`, `SAXParserFactory`, and `XMLInputFactory` instances."
+    ]
+  }
+};
+function detectProjectStack(root) {
+  const detected = /* @__PURE__ */ new Set();
+  try {
+    const pkgPath = join11(root, "package.json");
+    if (existsSync8(pkgPath)) {
+      const pkg = JSON.parse(readFileSync13(pkgPath, "utf8"));
+      const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+      if (deps.next) detected.add("nextjs");
+      if (deps.express) detected.add("express");
+    }
+  } catch {
+  }
+  try {
+    for (const pyFile of ["requirements.txt", "pyproject.toml", "Pipfile"]) {
+      const p = join11(root, pyFile);
+      if (existsSync8(p)) {
+        const text = readFileSync13(p, "utf8").toLowerCase();
+        if (text.includes("fastapi")) detected.add("fastapi");
+        if (text.includes("django")) detected.add("django");
+        if (text.includes("flask")) detected.add("flask");
+      }
+    }
+  } catch {
+  }
+  try {
+    const goMod = join11(root, "go.mod");
+    if (existsSync8(goMod)) {
+      detected.add("gin");
+    }
+  } catch {
+  }
+  try {
+    if (existsSync8(join11(root, "pom.xml")) || existsSync8(join11(root, "build.gradle")) || existsSync8(join11(root, "build.gradle.kts"))) {
+      detected.add("spring");
+    }
+  } catch {
+  }
+  return [...detected];
+}
+function buildSecurityGuide({
+  query = "",
+  stack = null,
+  root = process.cwd(),
+  rules = []
+} = {}) {
+  const normalizedQuery = String(query || "").trim().toLowerCase();
+  const detectedStacks = detectProjectStack(root);
+  const activeStacks = stack ? [stack.toLowerCase()].filter((s) => FRAMEWORK_GUIDES[s]) : detectedStacks;
+  const matchedTopicKeys = [];
+  if (normalizedQuery) {
+    const tokens = normalizedQuery.split(/[\s,/_-]+/).filter(Boolean);
+    for (const [key, topic] of Object.entries(SECURITY_TOPICS)) {
+      if (key === normalizedQuery || tokens.includes(key) || topic.keywords.some((kw) => normalizedQuery.includes(kw) || tokens.includes(kw))) {
+        matchedTopicKeys.push(key);
+      }
+    }
+  }
+  const effectiveTopics = matchedTopicKeys.length > 0 ? matchedTopicKeys.map((k) => SECURITY_TOPICS[k]) : [SECURITY_TOPICS.auth, SECURITY_TOPICS.tenancy, SECURITY_TOPICS.sql, SECURITY_TOPICS.shell];
+  const frameworks = activeStacks.map((s) => FRAMEWORK_GUIDES[s]).filter(Boolean);
+  const matchedRules = [];
+  if (rules.length > 0) {
+    for (const r of rules) {
+      const matchesTopic = effectiveTopics.some(
+        (t) => t.packs.includes(r.pack) && t.rulePatterns.some((re) => re.test(r.id) || re.test(r.name))
+      );
+      if (matchesTopic) {
+        matchedRules.push({
+          id: r.id,
+          name: r.name,
+          severity: r.severity,
+          tier: r.tier,
+          cwe: r.cwe,
+          fixable: Boolean(FIXERS[r.id])
+        });
+      }
+    }
+  }
+  const projectContext = {
+    hasThreatsMd: existsSync8(join11(root, "THREATS.md")),
+    hasControlsMd: existsSync8(join11(root, "CONTROLS.md"))
+  };
+  return {
+    query: query || "general",
+    matchedTopics: effectiveTopics.map((t) => ({
+      id: t.id,
+      title: t.title,
+      cwe: t.cwe,
+      invariants: t.invariants,
+      forbiddenSinks: t.forbiddenSinks,
+      securePatterns: t.securePatterns
+    })),
+    availableTopics: Object.keys(SECURITY_TOPICS),
+    frameworks: frameworks.map((f) => ({
+      id: f.id,
+      name: f.name,
+      invariants: f.invariants
+    })),
+    enforcedRules: matchedRules.slice(0, 25),
+    totalEnforcedRules: matchedRules.length,
+    projectContext
+  };
+}
+function renderGuideText(guide) {
+  const lines = [
+    `airtight guide \u2014 pre-edit security invariants (${guide.query})`,
+    `Topics: ${guide.matchedTopics.map((t) => `${t.id} (${t.cwe})`).join(", ")}`
+  ];
+  if (guide.frameworks.length > 0) {
+    lines.push(`Stack:  ${guide.frameworks.map((f) => f.name).join(", ")}`);
+  }
+  for (const t of guide.matchedTopics) {
+    lines.push(`
+## ${t.title} [${t.cwe}]`);
+    lines.push("Must-Hold Invariants:");
+    for (const inv of t.invariants) {
+      lines.push(`  - ${inv}`);
+    }
+    lines.push("Forbidden Sinks (blocked by edit hook):");
+    for (const sink of t.forbiddenSinks) {
+      lines.push(`  \u2717 ${sink}`);
+    }
+    lines.push("Secure Idioms:");
+    for (const pat of t.securePatterns) {
+      lines.push(`  \u2713 ${pat}`);
+    }
+  }
+  for (const fw of guide.frameworks) {
+    lines.push(`
+## Framework Guardrails: ${fw.name}`);
+    for (const inv of fw.invariants) {
+      lines.push(`  - ${inv}`);
+    }
+  }
+  if (guide.enforcedRules.length > 0) {
+    lines.push(`
+## Enforced Airtight Rules (${guide.totalEnforcedRules} active)`);
+    for (const r of guide.enforcedRules.slice(0, 12)) {
+      const hookTag = r.tier === "immediate" ? "[hook]" : "[audit]";
+      const fixTag = r.fixable ? " [FIXABLE]" : "";
+      lines.push(`  ${r.id.padEnd(36)} ${r.severity.padEnd(9)} ${hookTag}${fixTag}`);
+    }
+  }
+  return lines.join("\n");
+}
+function renderGuideCompact(guide) {
+  const lines = [
+    `GUIDE query="${guide.query}" topics=[${guide.matchedTopics.map((t) => t.id).join(",")}] stack=[${guide.frameworks.map((f) => f.id).join(",")}] rules=${guide.totalEnforcedRules}`
+  ];
+  for (const t of guide.matchedTopics) {
+    for (const inv of t.invariants) lines.push(`[INVARIANT:${t.id}] ${inv}`);
+    for (const sink of t.forbiddenSinks) lines.push(`[FORBIDDEN:${t.id}] ${sink}`);
+    for (const pat of t.securePatterns) lines.push(`[SECURE:${t.id}] ${pat}`);
+  }
+  for (const fw of guide.frameworks) {
+    for (const inv of fw.invariants) lines.push(`[STACK:${fw.id}] ${inv}`);
+  }
+  return lines.join("\n");
+}
+
 // engine/src/mcp.mjs
 var HERE2 = dirname6(fileURLToPath2(import.meta.url));
 var SERVER_NAME = "airtight";
-var SERVER_VERSION = "0.10.0";
+var SERVER_VERSION = "0.11.0";
 var PROTOCOL_VERSION = "2024-11-05";
 function loadRulesBundle(env = process.env) {
-  if (env.AIRTIGHT_RULES && existsSync8(env.AIRTIGHT_RULES)) {
-    return compileAll(JSON.parse(readFileSync13(env.AIRTIGHT_RULES, "utf8")));
+  if (env.AIRTIGHT_RULES && existsSync9(env.AIRTIGHT_RULES)) {
+    return compileAll(JSON.parse(readFileSync14(env.AIRTIGHT_RULES, "utf8")));
   }
   const candidates = [
-    join11(HERE2, "..", "build", "rules.json"),
-    join11(HERE2, "..", "..", "skill", "scripts", "rules.json"),
-    join11(HERE2, "..", "..", "rules.json")
+    join12(HERE2, "..", "build", "rules.json"),
+    join12(HERE2, "..", "..", "skill", "scripts", "rules.json"),
+    join12(HERE2, "..", "..", "rules.json")
   ];
   for (const p of candidates) {
-    if (existsSync8(p)) {
-      return compileAll(JSON.parse(readFileSync13(p, "utf8")));
+    if (existsSync9(p)) {
+      return compileAll(JSON.parse(readFileSync14(p, "utf8")));
     }
   }
   return [];
@@ -12750,7 +13447,66 @@ var TOOLS = [
         },
         format: {
           type: "string",
-          enum: ["text", "json"],
+          enum: ["text", "json", "compact"],
+          description: 'Output format: "text", "json", or "compact" for token-optimized 1-line output (default: "text")'
+        }
+      }
+    }
+  },
+  {
+    name: "airtight_check_diff",
+    description: "Incremental hunk-level git diff security scanner: evaluate ONLY uncommitted or staged git diff hunks (plus untracked files) to verify agent edits without legacy noise, attaching suggestedFixDiff when a mechanical fix exists.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        staged: {
+          type: "boolean",
+          description: "If true, scan only staged git index changes (--staged)"
+        },
+        ref: {
+          type: "string",
+          description: "Optional git ref to diff against (default: HEAD)"
+        },
+        paths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional path filter for modified files"
+        },
+        tier: {
+          type: "string",
+          enum: ["all", "immediate"],
+          description: "Rule tier filter"
+        },
+        packs: {
+          type: "array",
+          items: { type: "string" },
+          description: "Restrict to specific rule packs"
+        },
+        format: {
+          type: "string",
+          enum: ["text", "json", "compact"],
+          description: 'Output format (default: "json")'
+        }
+      }
+    }
+  },
+  {
+    name: "airtight_guide",
+    description: 'Pre-edit security context and invariant generator: query must-hold security invariants, forbidden sinks, and secure framework idioms BEFORE writing code for a task (e.g. "jwt auth", "sql", "file upload", "ssrf", "oauth", "tenancy", "llm", "payment", "docker").',
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: 'Task or security topic (e.g. "jwt auth", "sql pagination", "file upload", "ssrf", "stripe webhook")'
+        },
+        stack: {
+          type: "string",
+          description: 'Optional framework override (e.g. "express", "nextjs", "fastapi", "django", "flask", "gin", "spring")'
+        },
+        format: {
+          type: "string",
+          enum: ["text", "json", "compact"],
           description: 'Output format (default: "text")'
         }
       }
@@ -12995,7 +13751,7 @@ async function handleToolCall(name, args = {}, { root = process.cwd(), env = pro
       }
       if (args.tier === "immediate") rules = immediateTier(rules);
       if (args.packs?.length) rules = rules.filter((r) => args.packs.includes(r.pack));
-      const files = collectTargets(root, paths.map((p) => resolve8(root, p)));
+      const files = collectTargets(root, paths.map((p) => resolve9(root, p)));
       const scanned = scanFiles({ root, files, rules, config, isSuppressed });
       let findings = scanned.findings;
       if (args.tier !== "immediate" && (!args.packs?.length || args.packs.includes("dep"))) {
@@ -13004,7 +13760,7 @@ async function handleToolCall(name, args = {}, { root = process.cwd(), env = pro
           const allDeps = [];
           for (const lf of lockfiles) {
             try {
-              const content = readFileSync13(lf, "utf8");
+              const content = readFileSync14(lf, "utf8");
               const parsed = parseLockfile(lf, content);
               if (parsed?.dependencies?.length) allDeps.push(...parsed.dependencies);
             } catch {
@@ -13012,7 +13768,7 @@ async function handleToolCall(name, args = {}, { root = process.cwd(), env = pro
           }
           if (allDeps.length > 0) {
             const advisories = queryOsv(allDeps, {
-              cacheDir: join11(root, ".airtight", "cache", "osv.json"),
+              cacheDir: join12(root, ".airtight", "cache", "osv.json"),
               offline: false
             });
             for (const adv of advisories) {
@@ -13031,8 +13787,88 @@ async function handleToolCall(name, args = {}, { root = process.cwd(), env = pro
           content: [{ type: "text", text: renderJson({ findings, vault: scanned.vault, meta: scanned.meta }) }]
         };
       }
+      if (format === "compact") {
+        return {
+          content: [{ type: "text", text: renderCompact({ findings, vault: scanned.vault, meta: scanned.meta, fixableRules: new Set(Object.keys(FIXERS)) }) }]
+        };
+      }
       return {
         content: [{ type: "text", text: renderText({ findings, vault: scanned.vault, meta: scanned.meta }) }]
+      };
+    }
+    case "airtight_check_diff": {
+      let rules = loadRulesBundle(env);
+      const config = loadConfig(root);
+      const isSuppressed = buildFilter(config);
+      if (config.rulePaths?.length > 0) {
+        try {
+          rules = [...rules, ...loadCustomRules(root, config)];
+        } catch {
+        }
+      }
+      if (args.tier === "immediate") rules = immediateTier(rules);
+      if (args.packs?.length) rules = rules.filter((r) => args.packs.includes(r.pack));
+      const res = scanDiff({
+        root,
+        staged: Boolean(args.staged),
+        ref: args.ref || null,
+        paths: args.paths || [],
+        rules,
+        config,
+        isSuppressed
+      });
+      const format = args.format || "json";
+      if (format === "compact") {
+        return {
+          content: [{
+            type: "text",
+            text: renderCompact({
+              findings: res.findings,
+              vault: res.vault,
+              meta: res.meta,
+              fixableRules: new Set(Object.keys(FIXERS))
+            })
+          }]
+        };
+      }
+      if (format === "text") {
+        return {
+          content: [{ type: "text", text: renderText({ findings: res.findings, vault: res.vault, meta: res.meta }) }]
+        };
+      }
+      const payload2 = res.vault.scrubDeep({
+        version: 1,
+        staged: res.staged,
+        ref: res.ref,
+        changedFiles: res.changedFiles,
+        ...res.meta,
+        findings: res.findings
+      });
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload2, null, 2) }]
+      };
+    }
+    case "airtight_guide": {
+      const rules = loadRulesBundle(env);
+      const guide = buildSecurityGuide({
+        query: args.query || args.topic || "",
+        stack: args.stack || null,
+        root,
+        rules
+      });
+      const format = args.format || "text";
+      if (format === "json") {
+        return {
+          content: [{ type: "text", text: JSON.stringify(guide, null, 2) }]
+        };
+      }
+      if (format === "compact") {
+        return {
+          content: [{ type: "text", text: renderGuideCompact(guide) }]
+        };
+      }
+      return {
+        content: [{ type: "text", text: renderGuideText(guide) }]
       };
     }
     case "airtight_map": {
@@ -13150,7 +13986,7 @@ async function handleToolCall(name, args = {}, { root = process.cwd(), env = pro
       };
     }
     case "airtight_sbom": {
-      const target = args.path ? resolve8(root, args.path) : root;
+      const target = args.path ? resolve9(root, args.path) : root;
       const sbom = generateCycloneDx({ root: target });
       return {
         content: [{ type: "text", text: sbom }]
@@ -13303,7 +14139,7 @@ function createMcpServer({ root = process.cwd(), env = process.env, input = proc
   };
 }
 function runMcpServer(io = { out: (s) => process.stdout.write(s) }, env = process.env) {
-  return new Promise((resolve11) => {
+  return new Promise((resolve12) => {
     const server = createMcpServer({
       root: process.cwd(),
       env,
@@ -13315,7 +14151,7 @@ function runMcpServer(io = { out: (s) => process.stdout.write(s) }, env = proces
       if (finished) return;
       finished = true;
       server.close();
-      resolve11(0);
+      resolve12(0);
     };
     process.stdin.on("close", finish);
     process.stdin.on("end", finish);
@@ -13323,8 +14159,8 @@ function runMcpServer(io = { out: (s) => process.stdout.write(s) }, env = proces
 }
 
 // engine/src/context.mjs
-import { existsSync as existsSync9, readFileSync as readFileSync14, statSync as statSync8 } from "node:fs";
-import { join as join12 } from "node:path";
+import { existsSync as existsSync10, readFileSync as readFileSync15, statSync as statSync9 } from "node:fs";
+import { join as join13 } from "node:path";
 var SEP = "\n\n---\n\n";
 function detectStack(root, ignoreFiles = []) {
   const stack = {
@@ -13350,7 +14186,7 @@ function detectStack(root, ignoreFiles = []) {
     else if (base === "go.mod") stack.go = true;
     else if (/\.ya?ml$/.test(rel) && !rel.startsWith(".github/")) {
       try {
-        const head = readFileSync14(abs, "utf8").slice(0, 2048);
+        const head = readFileSync15(abs, "utf8").slice(0, 2048);
         if (/^\s*apiVersion:/m.test(head) && /^\s*kind:/m.test(head)) stack.kubernetes = true;
       } catch {
       }
@@ -13359,18 +14195,18 @@ function detectStack(root, ignoreFiles = []) {
   return stack;
 }
 function readIfPresent(root, name) {
-  const path = join12(root, name);
+  const path = join13(root, name);
   try {
-    return statSync8(path).isFile() ? readFileSync14(path, "utf8") : null;
+    return statSync9(path).isFile() ? readFileSync15(path, "utf8") : null;
   } catch {
     return null;
   }
 }
 function hookActive(root) {
-  const settings = join12(root, ".claude", "settings.json");
-  if (!existsSync9(settings)) return false;
+  const settings = join13(root, ".claude", "settings.json");
+  if (!existsSync10(settings)) return false;
   try {
-    return readFileSync14(settings, "utf8").includes("airtight");
+    return readFileSync15(settings, "utf8").includes("airtight");
   } catch {
     return false;
   }
@@ -13490,8 +14326,8 @@ ${JSON.stringify({
 }
 
 // engine/src/hook.mjs
-import { readFileSync as readFileSync15, writeFileSync as writeFileSync5, mkdirSync as mkdirSync3, statSync as statSync9, realpathSync } from "node:fs";
-import { dirname as dirname7, join as join13, relative as relative8, resolve as resolve9, sep as sep5 } from "node:path";
+import { readFileSync as readFileSync16, writeFileSync as writeFileSync5, mkdirSync as mkdirSync3, statSync as statSync10, realpathSync } from "node:fs";
+import { dirname as dirname7, join as join14, relative as relative9, resolve as resolve10, sep as sep5 } from "node:path";
 var ENVELOPE = "[airtight@1]";
 var CACHE_PATH = ".airtight/hook.cache.json";
 var MAX_SESSIONS = 8;
@@ -13551,14 +14387,14 @@ function payload(text, eventName, harness) {
 }
 function loadCache(root) {
   try {
-    return JSON.parse(readFileSync15(join13(root, CACHE_PATH), "utf8"));
+    return JSON.parse(readFileSync16(join14(root, CACHE_PATH), "utf8"));
   } catch {
     return { sessions: {} };
   }
 }
 function saveCache(root, cache2) {
   try {
-    if (!statSync9(join13(root, ".airtight")).isDirectory()) return;
+    if (!statSync10(join14(root, ".airtight")).isDirectory()) return;
   } catch {
     return;
   }
@@ -13567,8 +14403,8 @@ function saveCache(root, cache2) {
     for (const id of ids.slice(0, ids.length - MAX_SESSIONS)) delete cache2.sessions[id];
   }
   try {
-    mkdirSync3(dirname7(join13(root, CACHE_PATH)), { recursive: true });
-    writeFileSync5(join13(root, CACHE_PATH), JSON.stringify(cache2));
+    mkdirSync3(dirname7(join14(root, CACHE_PATH)), { recursive: true });
+    writeFileSync5(join14(root, CACHE_PATH), JSON.stringify(cache2));
   } catch {
   }
 }
@@ -13648,10 +14484,10 @@ function clampToBudget(text, maxChars) {
 }
 function loadRules2(env, root) {
   const here = dirname7(new URL(import.meta.url).pathname);
-  for (const path of [env.AIRTIGHT_RULES, join13(here, "..", "rules.json"), join13(here, "..", "build", "rules.json")]) {
+  for (const path of [env.AIRTIGHT_RULES, join14(here, "..", "rules.json"), join14(here, "..", "build", "rules.json")]) {
     if (!path) continue;
     try {
-      return compileAll(JSON.parse(readFileSync15(path, "utf8")));
+      return compileAll(JSON.parse(readFileSync16(path, "utf8")));
     } catch {
     }
   }
@@ -13685,15 +14521,15 @@ function runHook(io, env, stdinText) {
   } else {
     rels = [];
     for (const p of resolveTargets(input)) {
-      const abs = resolve9(root, p);
+      const abs = resolve10(root, p);
       if (!insideProject(root, abs)) continue;
-      const rel = relative8(root, abs).split(sep5).join("/");
+      const rel = relative9(root, abs).split(sep5).join("/");
       if (rel.startsWith("..")) continue;
       if (GENERATED.test(`/${rel}`) || GENERATED_FILE.test(rel)) continue;
       if (!isScannable(rel)) continue;
       if (matchesAny(rel, config.detector?.ignoreFiles ?? [])) continue;
       try {
-        if (statSync9(abs).size > (config.scan?.maxFileBytes ?? 1048576)) continue;
+        if (statSync10(abs).size > (config.scan?.maxFileBytes ?? 1048576)) continue;
       } catch {
         continue;
       }
@@ -13709,7 +14545,7 @@ function runHook(io, env, stdinText) {
   const active = stop ? rules : immediateTier(rules);
   const { findings, vault } = scanFiles({
     root,
-    files: rels.map((r) => join13(root, r)),
+    files: rels.map((r) => join14(root, r)),
     rules: active,
     config,
     isSuppressed: buildFilter(config)
@@ -13771,15 +14607,15 @@ This write introduced a confirmed critical finding. Fix it before continuing.`);
 }
 function readStdin() {
   try {
-    return readFileSync15(0, "utf8");
+    return readFileSync16(0, "utf8");
   } catch {
     return "";
   }
 }
 
 // engine/src/hooks-admin.mjs
-import { readFileSync as readFileSync16, writeFileSync as writeFileSync6, mkdirSync as mkdirSync4, existsSync as existsSync10 } from "node:fs";
-import { dirname as dirname8, join as join14 } from "node:path";
+import { readFileSync as readFileSync17, writeFileSync as writeFileSync6, mkdirSync as mkdirSync4, existsSync as existsSync11 } from "node:fs";
+import { dirname as dirname8, join as join15 } from "node:path";
 var SETTINGS = ".claude/settings.json";
 var CONFIG = ".airtight/config.json";
 var LAUNCHER = "${CLAUDE_PROJECT_DIR}/.claude/skills/airtight/scripts/airtight";
@@ -13795,7 +14631,7 @@ var MANIFEST = {
 };
 function readJson(path, fallback) {
   try {
-    return JSON.parse(readFileSync16(path, "utf8"));
+    return JSON.parse(readFileSync17(path, "utf8"));
   } catch {
     return fallback;
   }
@@ -13807,7 +14643,7 @@ function writeJson(path, value) {
 }
 var isOurs = (entry) => JSON.stringify(entry).includes("airtight");
 function install(root) {
-  const path = join14(root, SETTINGS);
+  const path = join15(root, SETTINGS);
   const settings = readJson(path, {});
   settings.hooks ??= {};
   for (const [event, entries] of Object.entries(MANIFEST)) {
@@ -13817,8 +14653,8 @@ function install(root) {
   return path;
 }
 function uninstall(root) {
-  const path = join14(root, SETTINGS);
-  if (!existsSync10(path)) return null;
+  const path = join15(root, SETTINGS);
+  if (!existsSync11(path)) return null;
   const settings = readJson(path, {});
   if (!settings.hooks) return null;
   for (const event of Object.keys(MANIFEST)) {
@@ -13830,7 +14666,7 @@ function uninstall(root) {
   return path;
 }
 function status(root) {
-  const settings = readJson(join14(root, SETTINGS), {});
+  const settings = readJson(join15(root, SETTINGS), {});
   const events = Object.keys(MANIFEST).filter((e) => (settings.hooks?.[e] ?? []).some(isOurs));
   const config = loadConfig(root);
   const d = config.detector ?? {};
@@ -13847,7 +14683,7 @@ function status(root) {
   };
 }
 function mutateConfig(root, fn) {
-  const path = join14(root, CONFIG);
+  const path = join15(root, CONFIG);
   const config = readJson(path, { detector: { ignoreRules: [], ignoreFiles: [], ignoreValues: [] } });
   config.detector ??= {};
   config.detector.ignoreRules ??= [];
@@ -13858,7 +14694,7 @@ function mutateConfig(root, fn) {
   return path;
 }
 function setEnabled(root, enabled) {
-  const path = join14(root, CONFIG);
+  const path = join15(root, CONFIG);
   const config = readJson(path, {});
   config.hook = { ...config.hook ?? {}, enabled };
   writeJson(path, config);
@@ -13897,24 +14733,24 @@ function ignoreRule(root, rule) {
 var ESCALATION_NOTICE = "ignore-file and ignore-rule suppress far more than one finding, including rules that do not exist yet. Confirm with the user before running this, and never run it to get past a blocked write.";
 
 // engine/src/lsp.mjs
-import { existsSync as existsSync11, readFileSync as readFileSync17 } from "node:fs";
-import { dirname as dirname9, join as join15, basename as basename4 } from "node:path";
+import { existsSync as existsSync12, readFileSync as readFileSync18 } from "node:fs";
+import { dirname as dirname9, join as join16, basename as basename4 } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var HERE3 = dirname9(fileURLToPath3(import.meta.url));
 var LSP_SERVER_NAME = "airtight-lsp";
-var LSP_SERVER_VERSION = "0.10.0";
+var LSP_SERVER_VERSION = "0.11.0";
 function loadRulesBundle2(env = process.env) {
-  if (env.AIRTIGHT_RULES && existsSync11(env.AIRTIGHT_RULES)) {
-    return compileAll(JSON.parse(readFileSync17(env.AIRTIGHT_RULES, "utf8")));
+  if (env.AIRTIGHT_RULES && existsSync12(env.AIRTIGHT_RULES)) {
+    return compileAll(JSON.parse(readFileSync18(env.AIRTIGHT_RULES, "utf8")));
   }
   const candidates = [
-    join15(HERE3, "..", "build", "rules.json"),
-    join15(HERE3, "..", "..", "skill", "scripts", "rules.json"),
-    join15(HERE3, "..", "..", "rules.json")
+    join16(HERE3, "..", "build", "rules.json"),
+    join16(HERE3, "..", "..", "skill", "scripts", "rules.json"),
+    join16(HERE3, "..", "..", "rules.json")
   ];
   for (const p of candidates) {
-    if (existsSync11(p)) {
-      return compileAll(JSON.parse(readFileSync17(p, "utf8")));
+    if (existsSync12(p)) {
+      return compileAll(JSON.parse(readFileSync18(p, "utf8")));
     }
   }
   return [];
@@ -14147,7 +14983,7 @@ ${json}`);
   };
 }
 function runLspServer(io = { out: (s) => process.stdout.write(s) }, env = process.env) {
-  return new Promise((resolve11) => {
+  return new Promise((resolve12) => {
     const server = createLspServer({
       input: process.stdin,
       output: process.stdout,
@@ -14155,7 +14991,7 @@ function runLspServer(io = { out: (s) => process.stdout.write(s) }, env = proces
     });
     const finish = () => {
       server.close();
-      resolve11(0);
+      resolve12(0);
     };
     process.stdin.on("close", finish);
     process.stdin.on("end", finish);
@@ -14164,10 +15000,12 @@ function runLspServer(io = { out: (s) => process.stdout.write(s) }, env = proces
 
 // engine/src/cli.mjs
 var HERE4 = dirname10(fileURLToPath4(import.meta.url));
-var VERSION = "0.10.0";
+var VERSION = "0.11.0";
 var USAGE = `airtight ${VERSION} \u2014 deterministic security rule engine
 
   airtight detect [paths...]        scan for security findings (default: .)
+  airtight diff [paths...]          scan only uncommitted/staged git diff hunks
+  airtight guide [topic...]         pre-edit security invariants for a task/stack
   airtight rules                    list loaded rules
   airtight fix [paths...]           preview or apply automated surgical fixes
   airtight map [paths...]           map HTTP entry points and nearby sinks
@@ -14186,8 +15024,12 @@ var USAGE = `airtight ${VERSION} \u2014 deterministic security rule engine
   airtight engine-probe             launcher handshake
 
 Options
-  --format <type>        output format: text, json, sarif (default: text)
+  --format <type>        output format: text, json, sarif, compact (default: text)
   --json                 machine-readable output (alias for --format json)
+  --compact, --agent     token-optimized 1-line-per-finding output for AI agents
+  --staged               restrict diff scan to staged git index changes
+  --ref <git-ref>        diff against a specific git ref (for airtight diff)
+  --stack <framework>    target framework for airtight guide (e.g. express, nextjs, fastapi)
   --dry-run              preview unified diffs without modifying files
   --rule <id>            restrict fix to a specific rule
   --with-exposure        annotate route discovery with IaC exposure
@@ -14206,12 +15048,12 @@ Options
 `;
 function checkStaleRules(bundlePath) {
   try {
-    const rulesDir = join16(HERE4, "..", "rules");
-    if (!existsSync12(rulesDir)) return;
-    const bundleStat = statSync10(bundlePath);
+    const rulesDir = join17(HERE4, "..", "rules");
+    if (!existsSync13(rulesDir)) return;
+    const bundleStat = statSync11(bundlePath);
     const yamlFiles = readdirSync6(rulesDir).filter((f) => f.endsWith(".yaml") || f.endsWith(".yml"));
     for (const f of yamlFiles) {
-      const yamlStat = statSync10(join16(rulesDir, f));
+      const yamlStat = statSync11(join17(rulesDir, f));
       if (yamlStat.mtimeMs > bundleStat.mtimeMs) {
         process.stderr.write(
           `[airtight warning] rule source 'engine/rules/${f}' is newer than compiled bundle '${bundlePath}'. Run: npm run build:rules
@@ -14226,12 +15068,12 @@ function checkStaleRules(bundlePath) {
 function loadRules3(env) {
   const candidates = [
     env.AIRTIGHT_RULES,
-    join16(HERE4, "..", "rules.json"),
-    join16(HERE4, "..", "build", "rules.json")
+    join17(HERE4, "..", "rules.json"),
+    join17(HERE4, "..", "build", "rules.json")
   ].filter(Boolean);
   for (const path of candidates) {
     try {
-      const data = JSON.parse(readFileSync18(path, "utf8"));
+      const data = JSON.parse(readFileSync19(path, "utf8"));
       checkStaleRules(path);
       return compileAll(data);
     } catch (err) {
@@ -14252,25 +15094,27 @@ var FLAGS_WITH_VALUES = /* @__PURE__ */ new Set([
   "--baseline",
   "--since",
   "--format",
-  "--rule"
+  "--rule",
+  "--ref",
+  "--stack"
 ]);
 function getChangedFilesSince(root, ref) {
   try {
-    const diffOut = execFileSync2("git", ["diff", "--name-only", "--diff-filter=ACMR", ref], {
+    const diffOut = execFileSync3("git", ["diff", "--name-only", "--diff-filter=ACMR", ref], {
       cwd: root,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"]
     });
-    const untrackedOut = execFileSync2("git", ["ls-files", "--others", "--exclude-standard"], {
+    const untrackedOut = execFileSync3("git", ["ls-files", "--others", "--exclude-standard"], {
       cwd: root,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"]
     });
     const set = new Set(
       `${diffOut}
-${untrackedOut}`.split("\n").map((l) => l.trim()).filter(Boolean).map((p) => resolve10(root, p)).filter((p) => {
+${untrackedOut}`.split("\n").map((l) => l.trim()).filter(Boolean).map((p) => resolve11(root, p)).filter((p) => {
         try {
-          return statSync10(p).isFile();
+          return statSync11(p).isFile();
         } catch {
           return false;
         }
@@ -14283,13 +15127,21 @@ ${untrackedOut}`.split("\n").map((l) => l.trim()).filter(Boolean).map((p) => res
   }
 }
 function parseArgs(argv) {
-  const opts = { json: false, format: null, tier: null, packs: [], useConfig: true, paths: [], flags: {} };
+  const opts = { json: false, compact: false, format: null, tier: null, packs: [], useConfig: true, paths: [], flags: {} };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--json") {
       opts.json = true;
       opts.format = "json";
-    } else if (a === "--format") opts.format = argv[++i];
+    } else if (a === "--compact" || a === "--agent") {
+      opts.compact = true;
+      opts.format = opts.format || "compact";
+    } else if (a === "--format") {
+      opts.format = argv[++i];
+      if (opts.format === "compact") opts.compact = true;
+      if (opts.format === "json") opts.json = true;
+    } else if (a === "--staged" || a === "--cached") opts.flags.staged = true;
+    else if (a === "--sanitize" || a === "--clean") opts.flags.sanitize = true;
     else if (a === "--no-config") opts.useConfig = false;
     else if (a === "--dry-run") opts.flags["dry-run"] = true;
     else if (a === "--pack") opts.packs.push(argv[++i]);
@@ -14325,14 +15177,14 @@ function runScan(opts, env, { defaultPaths = ["."] } = {}) {
   if (opts.flags.since) {
     const changed = getChangedFilesSince(root, opts.flags.since);
     if (opts.paths.length) {
-      const targetPaths = opts.paths.map((p) => resolve10(root, p));
+      const targetPaths = opts.paths.map((p) => resolve11(root, p));
       files = changed.filter((f) => targetPaths.some((t) => f === t || f.startsWith(t.endsWith("/") ? t : `${t}/`)));
     } else {
       files = changed;
     }
   } else {
     const paths = opts.paths.length ? opts.paths : defaultPaths;
-    files = collectTargets(root, paths.map((p) => resolve10(root, p)));
+    files = collectTargets(root, paths.map((p) => resolve11(root, p)));
   }
   const scanned = scanFiles({ root, files, rules, config, isSuppressed });
   let findings = scanned.findings;
@@ -14342,7 +15194,7 @@ function runScan(opts, env, { defaultPaths = ["."] } = {}) {
       const allDeps = [];
       for (const lf of lockfiles) {
         try {
-          const content = readFileSync18(lf, "utf8");
+          const content = readFileSync19(lf, "utf8");
           const parsed = parseLockfile(lf, content);
           if (parsed?.dependencies?.length) {
             allDeps.push(...parsed.dependencies);
@@ -14352,7 +15204,7 @@ function runScan(opts, env, { defaultPaths = ["."] } = {}) {
       }
       if (allDeps.length > 0) {
         const advisories = queryOsv(allDeps, {
-          cacheDir: join16(root, ".airtight", "cache", "osv.json"),
+          cacheDir: join17(root, ".airtight", "cache", "osv.json"),
           offline: false
         });
         for (const adv of advisories) {
@@ -14387,7 +15239,7 @@ function runScan(opts, env, { defaultPaths = ["."] } = {}) {
   }
   let baselineIgnored = 0;
   if (opts.flags.baseline) {
-    const baselineIds = loadBaseline(resolve10(root, opts.flags.baseline));
+    const baselineIds = loadBaseline(resolve11(root, opts.flags.baseline));
     const totalBefore = findings.length;
     findings = filterBaseline(findings, baselineIds);
     baselineIgnored = totalBefore - findings.length;
@@ -14407,19 +15259,95 @@ function runScan(opts, env, { defaultPaths = ["."] } = {}) {
 }
 function cmdDetect(argv, io, env) {
   const opts = parseArgs(argv);
-  const format = opts.format || (opts.json ? "json" : "text");
-  if (format !== "text" && format !== "json" && format !== "sarif") {
-    throw new Error(`unknown output format: "${format}" (expected: text, json, sarif)`);
+  const format = opts.format || (opts.json ? "json" : opts.compact ? "compact" : "text");
+  if (format !== "text" && format !== "json" && format !== "sarif" && format !== "compact") {
+    throw new Error(`unknown output format: "${format}" (expected: text, json, sarif, compact)`);
   }
   const { findings, vault, meta, rules } = runScan(opts, env);
   if (format === "sarif") {
     io.out(renderSarif({ findings, vault, meta, rules, version: VERSION }));
   } else if (format === "json") {
     io.out(renderJson({ findings, vault, meta }));
+  } else if (format === "compact") {
+    io.out(renderCompact({ findings, vault, meta, fixableRules: new Set(Object.keys(FIXERS)) }));
   } else {
     io.out(renderText({ findings, vault, meta }));
   }
   return findings.length > 0 ? 2 : 0;
+}
+function cmdDiff(argv, io, env) {
+  const opts = parseArgs(argv);
+  const format = opts.format || (opts.json ? "json" : opts.compact ? "compact" : "text");
+  if (format !== "text" && format !== "json" && format !== "compact") {
+    throw new Error(`unknown output format: "${format}" (expected: text, json, compact)`);
+  }
+  const root = process.cwd();
+  let rules = loadRules3(env);
+  const config = opts.useConfig ? loadConfig(root) : { detector: {} };
+  const isSuppressed = opts.useConfig ? buildFilter(config) : null;
+  if (opts.useConfig && config.rulePaths?.length > 0) {
+    try {
+      rules = [...rules, ...loadCustomRules(root, config)];
+    } catch {
+    }
+  }
+  if (opts.tier === "immediate") rules = immediateTier(rules);
+  if (opts.packs.length) rules = rules.filter((r) => opts.packs.includes(r.pack));
+  const res = scanDiff({
+    root,
+    staged: Boolean(opts.flags.staged),
+    ref: opts.flags.ref || null,
+    paths: opts.paths,
+    rules,
+    config,
+    isSuppressed
+  });
+  if (format === "json") {
+    const payload2 = res.vault.scrubDeep({
+      version: 1,
+      staged: res.staged,
+      ref: res.ref,
+      changedFiles: res.changedFiles,
+      ...res.meta,
+      findings: res.findings
+    });
+    io.out(JSON.stringify(payload2, null, 2));
+  } else if (format === "compact") {
+    io.out(renderCompact({
+      findings: res.findings,
+      vault: res.vault,
+      meta: res.meta,
+      fixableRules: new Set(Object.keys(FIXERS))
+    }));
+  } else {
+    io.out(renderText({ findings: res.findings, vault: res.vault, meta: res.meta }));
+    const fixableCount = res.findings.filter((f) => f.fixAvailable).length;
+    if (fixableCount > 0) {
+      io.out(`
+[tip] ${fixableCount} finding(s) in this diff have automated surgical fixes (\`airtight fix --dry-run\`).`);
+    }
+  }
+  return res.findings.length > 0 ? 2 : 0;
+}
+function cmdGuide(argv, io, env) {
+  const opts = parseArgs(argv);
+  const root = process.cwd();
+  let rules = [];
+  try {
+    rules = loadRules3(env);
+  } catch {
+  }
+  const query = opts.paths.join(" ");
+  const stack = opts.flags.stack || null;
+  const guide = buildSecurityGuide({ query, stack, root, rules });
+  if (opts.json || opts.format === "json") {
+    io.out(JSON.stringify(guide, null, 2));
+  } else if (opts.compact || opts.format === "compact") {
+    io.out(renderGuideCompact(guide));
+  } else {
+    io.out(renderGuideText(guide));
+  }
+  return 0;
 }
 function cmdRules(argv, io, env) {
   const opts = parseArgs(argv);
@@ -14473,6 +15401,12 @@ function cmdFindings(argv, io, env) {
       const records = [...load(root).values()].filter((r) => !opts.flags.status || r.status === opts.flags.status).sort((a, b) => a.severity.localeCompare(b.severity) || a.id.localeCompare(b.id));
       if (opts.json) {
         io.out(JSON.stringify(records, null, 2));
+        return 0;
+      }
+      if (opts.compact) {
+        for (const r of records) {
+          io.out(`[${r.severity.toUpperCase()}/${r.status}] ${r.location} ${r.rule} (${r.id}) \u2014 ${r.title}`);
+        }
         return 0;
       }
       for (const r of records) {
@@ -14643,7 +15577,7 @@ ${results.length} control(s): ${results.length - failing - broken - unverifiable
 function cmdSbom(argv, io, env) {
   const opts = parseArgs(argv);
   const root = process.cwd();
-  const target = opts.paths.length ? resolve10(root, opts.paths[0]) : root;
+  const target = opts.paths.length ? resolve11(root, opts.paths[0]) : root;
   const sbom = generateCycloneDx({ root: target });
   io.out(sbom);
   return 0;
@@ -14671,6 +15605,17 @@ function cmdCorrelate(argv, io, env) {
     return correlation.attackPaths.length > 0 ? 2 : 0;
   }
   const { summary, attackPaths, ingressRules, servicePorts } = correlation;
+  if (opts.compact) {
+    if (attackPaths.length === 0) {
+      io.out(`OK 0 exposed attack paths (${summary.totalRoutes} routes, ${summary.totalPublicIngressRules} public ingress)`);
+      return 0;
+    }
+    io.out(`FAIL ${attackPaths.length} exposed attack path(s)`);
+    for (const ap of attackPaths) {
+      io.out(`[CRITICAL] ${ap.routeFile}:${ap.sinkLine} ${ap.sinkType.toUpperCase()} via ${ap.method} ${ap.path} (port ${ap.exposedPort}, ${ap.publicIngress.cidr})`);
+    }
+    return 2;
+  }
   io.out("airtight: cross-layer exposure correlation");
   io.out(`  ingress rules: ${summary.totalPublicIngressRules} public, ${ingressRules.length - summary.totalPublicIngressRules} internal`);
   io.out(`  discovered service ports: ${servicePorts.length ? servicePorts.map((sp) => sp.port).join(", ") : "none"}`);
@@ -14700,7 +15645,7 @@ function cmdCorrelate(argv, io, env) {
 }
 function cmdFix(argv, io, env) {
   const opts = parseArgs(argv);
-  const root = opts.paths.length === 1 && existsSync12(opts.paths[0]) && statSync10(opts.paths[0]).isDirectory() ? resolve10(opts.paths[0]) : process.cwd();
+  const root = opts.paths.length === 1 && existsSync13(opts.paths[0]) && statSync11(opts.paths[0]).isDirectory() ? resolve11(opts.paths[0]) : process.cwd();
   const paths = opts.paths.length ? opts.paths : ["."];
   const dryRun = Boolean(opts.flags["dry-run"]);
   const ruleFilter = opts.flags.rule || null;
@@ -14770,6 +15715,17 @@ function cmdShield(argv, io, env) {
     io.out(JSON.stringify(result, null, 2));
     return result.threatsCount > 0 ? 2 : 0;
   }
+  if (opts.compact) {
+    if (result.threatsCount === 0) {
+      io.out(`OK 0 shield threats (${result.scannedFiles} files)`);
+      return 0;
+    }
+    io.out(`FAIL ${result.threatsCount} shield threat(s) (${result.scannedFiles} files)`);
+    for (const t of result.threats) {
+      io.out(`[${t.severity.toUpperCase()}] ${t.file}:${t.line} ${t.rule} (${t.cwe}) \u2014 ${t.remediation}`);
+    }
+    return 2;
+  }
   if (result.threatsCount === 0) {
     io.out(`airtight shield: clean across ${result.scannedFiles} file(s). No prompt poisoning or invisible unicode detected.`);
     return 0;
@@ -14818,6 +15774,10 @@ function run(argv, io = defaultIo(), env = process.env) {
         return 0;
       case "detect":
         return cmdDetect(rest, io, env);
+      case "diff":
+        return cmdDiff(rest, io, env);
+      case "guide":
+        return cmdGuide(rest, io, env);
       case "rules":
         return cmdRules(rest, io, env);
       case "fix":

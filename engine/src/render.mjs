@@ -43,8 +43,31 @@ export function renderText({ findings, vault, meta }) {
   return vault.scrub(out.join('\n').trimEnd());
 }
 
+export function renderCompact({ findings, vault, meta, fixableRules = null }) {
+  const baselineNote = meta?.baselineIgnored ? ` (${meta.baselineIgnored} baselined)` : '';
+  if (findings.length === 0) {
+    return vault.scrub(`OK 0 findings (${meta?.filesScanned ?? 0} files)${baselineNote}`);
+  }
+
+  const byFile = new Set(findings.map((f) => f.file));
+  const counts = tally(findings);
+  const out = [
+    `FAIL ${findings.length} finding(s) in ${byFile.size} file(s) (${counts})${baselineNote}`,
+  ];
+
+  for (const f of findings) {
+    const cwe = f.cwe ? ` (${f.cwe})` : '';
+    const taint = f.taintPath ? ` [taint: ${f.taintPath}]` : '';
+    const fixable = (f.fixAvailable || (fixableRules && fixableRules.has(f.rule))) ? ' [FIXABLE]' : '';
+    out.push(`[${f.priority}/${f.severity.toUpperCase()}] ${f.file}:${f.line} ${f.rule}${cwe}${taint}${fixable} — ${f.fix}`);
+  }
+
+  return vault.scrub(out.join('\n'));
+}
+
 function tally(findings) {
   const counts = {};
   for (const f of findings) counts[f.priority] = (counts[f.priority] ?? 0) + 1;
   return PRIORITY_ORDER.filter((p) => counts[p]).map((p) => `${counts[p]} ${p}`).join(', ');
 }
+

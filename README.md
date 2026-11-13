@@ -3,8 +3,8 @@
 Security guidance for AI coding agents. One skill, deterministic rule packs, and
 an edit hook that catches the mechanical failures at the edit site.
 
-> **Status:** v0.10.0, installable from npm across 18 harnesses. Engine with 252
-> rules, findings store, control register, 16 commands, edit hook, installer,
+> **Status:** v0.11.0, installable from npm across 18 harnesses. Engine with 252
+> rules, findings store, control register, 18 commands, edit hook, installer,
 > docs, and a demo. Benchmarked against 14 real repositories; see
 > [docs/benchmark.md](docs/benchmark.md) for what that
 > covers and what it does not.
@@ -56,6 +56,8 @@ Then, inside your project:
 
 ```
 /airtight init          # write THREATS.md and CONTROLS.md
+/airtight guide <topic> # pre-edit security invariants before writing code
+/airtight diff          # scan only uncommitted/staged git diff hunks
 /airtight audit         # deterministic sweep, scored
 /airtight review <x>    # deep reasoning review
 /airtight harden <x>    # the only command that edits
@@ -108,14 +110,16 @@ hardcoded private keys, unverified JWTs, public RDS instances, and privileged co
 
 ## Commands
 
-`skill/` is the source of truth. 16 commands in three categories:
+`skill/` is the source of truth. 18 commands in three categories:
 
 | Command | Category | Does |
 |---|---|---|
 | `init` | Establish | Write `THREATS.md` and `CONTROLS.md` plus the control register |
 | `threat-model` | Establish | STRIDE per trust boundary, before the code exists |
+| `guide` | Establish | Pre-edit security invariants, forbidden sinks, and secure framework patterns |
 | `review` | Evaluate | Deep reasoning review, dual-subagent, adversarially verified |
 | `audit` | Evaluate | Deterministic sweep, scored per domain |
+| `diff` | Evaluate | Scan only uncommitted or staged git diff hunks with surgical fix previews |
 | `secrets` | Evaluate | Working tree and git history, redacted, with a rotation plan |
 | `deps` | Evaluate | Advisories with honest reachability reporting |
 | `supply-chain` | Evaluate | CI triggers, token scope, action pinning, provenance |
@@ -242,7 +246,7 @@ credential in three files is three edits to make but one key to rotate.
 Scan pull requests and push findings to GitHub Code Scanning via the composite action:
 
 ```yaml
-- uses: denaes/airtight@v0.10.0
+- uses: denaes/airtight@v0.11.0
   with:
     paths: '.'
     format: 'sarif'
@@ -262,6 +266,9 @@ npm run preflight                               # verify full GitHub CI and npm 
 npm run preflight:fix                           # auto-sync harnesses, docs, and goldens
 
 node engine/src/cli.mjs detect .                # exit 0 clean, 2 findings
+node engine/src/cli.mjs detect --compact .      # token-optimized 1-line-per-finding agent output
+node engine/src/cli.mjs diff --compact          # scan only uncommitted git diff hunks
+node engine/src/cli.mjs guide jwt auth          # pre-edit security invariants for a task
 node engine/src/cli.mjs detect --format sarif . # SARIF 2.1.0 for Code Scanning
 node engine/src/cli.mjs detect --json .         # machine-readable JSON
 node engine/src/cli.mjs rules                   # the loaded taxonomy

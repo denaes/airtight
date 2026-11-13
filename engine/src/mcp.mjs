@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { compileAll, immediateTier } from './rules.mjs';
 import { collectTargets, scanFiles } from './scan.mjs';
 import { loadConfig, buildFilter, loadCustomRules, applySeverityOverrides } from './config.mjs';
-import { renderText, renderJson } from './render.mjs';
+import { renderText, renderJson, renderCompact } from './render.mjs';
 import { generateAttackSurfaceMap } from './map.mjs';
 import { correlateAttackSurface } from './correlate.mjs';
 import { generateCycloneDx } from './sbom.mjs';
@@ -22,14 +22,16 @@ import { queryOsv } from './osv.mjs';
 import * as store from './store.mjs';
 import { loadControls, verifyControls, frameworkCoverage, frameworksIn } from './controls.mjs';
 import { calculateCvss31, parseCvssVector } from './cvss.mjs';
-import { applyFixes } from './fix.mjs';
+import { applyFixes, FIXERS } from './fix.mjs';
 import { evaluateGuard } from './guard.mjs';
 import { scanWorkspaceShield, inspectContentForShield, sanitizeContent } from './shield.mjs';
 import { compileDashboardData } from './dashboard.mjs';
+import { scanDiff } from './diff.mjs';
+import { buildSecurityGuide, renderGuideText, renderGuideCompact } from './guide.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SERVER_NAME = 'airtight';
-export const SERVER_VERSION = '0.10.0';
+export const SERVER_VERSION = '0.11.0';
 export const PROTOCOL_VERSION = '2024-11-05';
 
 function loadRulesBundle(env = process.env) {
@@ -73,7 +75,66 @@ export const TOOLS = [
         },
         format: {
           type: 'string',
-          enum: ['text', 'json'],
+          enum: ['text', 'json', 'compact'],
+          description: 'Output format: "text", "json", or "compact" for token-optimized 1-line output (default: "text")',
+        },
+      },
+    },
+  },
+  {
+    name: 'airtight_check_diff',
+    description: 'Incremental hunk-level git diff security scanner: evaluate ONLY uncommitted or staged git diff hunks (plus untracked files) to verify agent edits without legacy noise, attaching suggestedFixDiff when a mechanical fix exists.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        staged: {
+          type: 'boolean',
+          description: 'If true, scan only staged git index changes (--staged)',
+        },
+        ref: {
+          type: 'string',
+          description: 'Optional git ref to diff against (default: HEAD)',
+        },
+        paths: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional path filter for modified files',
+        },
+        tier: {
+          type: 'string',
+          enum: ['all', 'immediate'],
+          description: 'Rule tier filter',
+        },
+        packs: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Restrict to specific rule packs',
+        },
+        format: {
+          type: 'string',
+          enum: ['text', 'json', 'compact'],
+          description: 'Output format (default: "json")',
+        },
+      },
+    },
+  },
+  {
+    name: 'airtight_guide',
+    description: 'Pre-edit security context and invariant generator: query must-hold security invariants, forbidden sinks, and secure framework idioms BEFORE writing code for a task (e.g. "jwt auth", "sql", "file upload", "ssrf", "oauth", "tenancy", "llm", "payment", "docker").',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Task or security topic (e.g. "jwt auth", "sql pagination", "file upload", "ssrf", "stripe webhook")',
+        },
+        stack: {
+          type: 'string',
+          description: 'Optional framework override (e.g. "express", "nextjs", "fastapi", "django", "flask", "gin", "spring")',
+        },
+        format: {
+          type: 'string',
+          enum: ['text', 'json', 'compact'],
           description: 'Output format (default: "text")',
         },
       },
@@ -358,8 +419,93 @@ export async function handleToolCall(name, args = {}, { root = process.cwd(), en
           content: [{ type: 'text', text: renderJson({ findings, vault: scanned.vault, meta: scanned.meta }) }],
         };
       }
+      if (format === 'compact') {
+        return {
+          content: [{ type: 'text', text: renderCompact({ findings, vault: scanned.vault, meta: scanned.meta, fixableRules: new Set(Object.keys(FIXERS)) }) }],
+        };
+      }
       return {
         content: [{ type: 'text', text: renderText({ findings, vault: scanned.vault, meta: scanned.meta }) }],
+      };
+    }
+
+    case 'airtight_check_diff': {
+      let rules = loadRulesBundle(env);
+      const config = loadConfig(root);
+      const isSuppressed = buildFilter(config);
+
+      if (config.rulePaths?.length > 0) {
+        try {
+          rules = [...rules, ...loadCustomRules(root, config)];
+        } catch {}
+      }
+
+      if (args.tier === 'immediate') rules = immediateTier(rules);
+      if (args.packs?.length) rules = rules.filter((r) => args.packs.includes(r.pack));
+
+      const res = scanDiff({
+        root,
+        staged: Boolean(args.staged),
+        ref: args.ref || null,
+        paths: args.paths || [],
+        rules,
+        config,
+        isSuppressed,
+      });
+
+      const format = args.format || 'json';
+      if (format === 'compact') {
+        return {
+          content: [{
+            type: 'text',
+            text: renderCompact({
+              findings: res.findings,
+              vault: res.vault,
+              meta: res.meta,
+              fixableRules: new Set(Object.keys(FIXERS)),
+            }),
+          }],
+        };
+      }
+      if (format === 'text') {
+        return {
+          content: [{ type: 'text', text: renderText({ findings: res.findings, vault: res.vault, meta: res.meta }) }],
+        };
+      }
+      const payload = res.vault.scrubDeep({
+        version: 1,
+        staged: res.staged,
+        ref: res.ref,
+        changedFiles: res.changedFiles,
+        ...res.meta,
+        findings: res.findings,
+      });
+      return {
+        content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+      };
+    }
+
+    case 'airtight_guide': {
+      const rules = loadRulesBundle(env);
+      const guide = buildSecurityGuide({
+        query: args.query || args.topic || '',
+        stack: args.stack || null,
+        root,
+        rules,
+      });
+      const format = args.format || 'text';
+      if (format === 'json') {
+        return {
+          content: [{ type: 'text', text: JSON.stringify(guide, null, 2) }],
+        };
+      }
+      if (format === 'compact') {
+        return {
+          content: [{ type: 'text', text: renderGuideCompact(guide) }],
+        };
+      }
+      return {
+        content: [{ type: 'text', text: renderGuideText(guide) }],
       };
     }
 

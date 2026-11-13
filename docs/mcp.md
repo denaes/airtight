@@ -105,7 +105,9 @@ Add to `~/.config/zed/settings.json`:
 
 | Tool | Purpose | Key Arguments |
 |---|---|---|
-| `airtight_detect` | Scan codebase for injection sinks, secrets, and IaC flaws | `paths`, `tier`, `packs`, `format` |
+| `airtight_detect` | Scan codebase for injection sinks, secrets, and IaC flaws | `paths`, `tier`, `packs`, `format` (`text`, `json`, `compact`) |
+| `airtight_check_diff` | Scan only uncommitted or staged git diff hunks with surgical fix previews | `staged`, `ref`, `paths`, `tier`, `packs`, `format` |
+| `airtight_guide` | Pre-edit security invariants, forbidden sinks, and secure framework patterns | `query`, `stack`, `format` (`text`, `json`, `compact`) |
 | `airtight_map` | Map HTTP routes, handlers, and nearby sinks | `paths` |
 | `airtight_correlate` | Correlate IaC ingress with routes to find public attack paths | `paths`, `format` |
 | `airtight_rules` | List loaded security rules and CWEs | `packs`, `tier` |
@@ -113,9 +115,14 @@ Add to `~/.config/zed/settings.json`:
 | `airtight_controls` | Verify SOC 2 / ISO 27001 compliance controls | `sub` (`verify`, `coverage`), `framework` |
 | `airtight_sbom` | Generate CycloneDX 1.5 SBOM in JSON | `path` |
 | `airtight_cvss` | Calculate and parse CVSS 3.1 base scores, severity, and vector strings | `vector`, `metrics` |
+| `airtight_fix` | Preview or apply automated surgical patches for mechanical findings | `paths`, `dryRun`, `rule` |
+| `airtight_guard_tool` | Active agent execution guardrail for bash, write, sql, and fetch calls | `tool`, `command`, `path`, `content`, `query`, `url` |
+| `airtight_shield` | Detect indirect prompt injection and hidden zero-width unicode smuggling | `paths`, `content`, `sanitize` |
+| `airtight_dashboard` | Compile posture telemetry, attack surface metrics, and guardrail status | `paths` |
 
 ---
 
 ## Zero-Dependency Architecture
 
 Unlike heavy SDK implementations, Airtight's MCP server is implemented entirely with Node.js built-ins (`node:readline`, `node:events`, `node:fs`, `node:path`). It requires Node 20+ and adds zero bytes of third-party dependencies to the distribution bundle.
+

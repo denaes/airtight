@@ -8,13 +8,13 @@ report you read later.
 ## Start here
 
 - **[Getting started](getting-started.md)** — install, `init`, first audit.
-- **[Commands](commands.md)** — the nine commands and what each is for.
+- **[Commands](commands.md)** — the 18 commands and what each is for.
 - **[Harnesses](harnesses.md)** — the 18 supported agents, with honest
   confidence tiers.
 
 ## Reference
 
-- **[Rule reference](rules.md)** — all 120 rules, generated from the corpus.
+- **[Rule reference](rules.md)** — all 252 rules, generated from the corpus.
 - **[Severity, confidence, priority](severity.md)** — the three axes and why
   they stay separate.
 - **[Waivers](waivers.md)** — the suppression ladder, and who may use which
@@ -25,9 +25,9 @@ report you read later.
   and framework mapping.
 - **[CI integration](ci.md)** — exit codes, gating, and what to fail on.
 - **[Headless CI agents](ci-agent.md)** — running autonomous PR reviewer agents with Claude Code and Airtight MCP.
-- **[Benchmark](benchmark.md)** — measured against four real repositories,
+- **[Benchmark](benchmark.md)** — measured against 14 real repositories,
   including what it misses.
-- **[MCP server](mcp.md)** — native Model Context Protocol server for Claude, Cursor, and Zed.
+- **[MCP server](mcp.md)** — native Model Context Protocol server (14 tools) for Claude, Cursor, Windsurf, and Zed.
 - **[Architecture](architecture.md)** — how the pieces fit, and what airtight
   deliberately does not do.
 

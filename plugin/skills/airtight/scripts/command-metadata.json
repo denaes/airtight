@@ -62,5 +62,13 @@
   "dashboard": {
     "description": "Render interactive terminal dashboard visualizing compliance posture (SOC 2, ISO 27001), attack surface ingress exposure, and agent guardrail telemetry. Use when the user asks for a visual security overview, wants a terminal dashboard or UI, or needs to check overall posture metrics.",
     "argumentHint": "[paths]"
+  },
+  "diff": {
+    "description": "Scan only uncommitted working-tree or staged git diff hunks (plus untracked files) and attach automated surgical fix previews. Use when verifying that recent edits or staged changes did not introduce new vulnerabilities without scanning legacy code.",
+    "argumentHint": "[paths]"
+  },
+  "guide": {
+    "description": "Generate pre-edit security invariants, forbidden sinks, and framework-specific secure patterns for a task or vulnerability class before writing code. Use when an agent or developer is about to implement authentication, SQL queries, file uploads, OAuth, SSRF fetches, payments, or LLM tools and wants first-pass secure idioms.",
+    "argumentHint": "[topic]"
   }
 }

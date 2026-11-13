@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ROOT, allRules } from './helpers.mjs';
 import { scanFiles } from '../engine/src/scan.mjs';
-import { renderJson, renderText } from '../engine/src/render.mjs';
+import { renderJson, renderText, renderCompact } from '../engine/src/render.mjs';
 import { renderSarif } from '../engine/src/render-sarif.mjs';
 
 // Synthetic, but shaped exactly like the real thing — which means airtight
@@ -70,6 +70,7 @@ function everyOutputPath(dir) {
     findings,
     outputs: {
       text: renderText({ findings, vault, meta }),
+      compact: renderCompact({ findings, vault, meta }),
       json: renderJson({ findings, vault, meta }),
       sarif: renderSarif({ findings, vault, meta, rules: allRules() }),
       // The store and the hook both serialize findings directly. If the vault

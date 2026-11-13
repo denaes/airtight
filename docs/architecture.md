@@ -22,6 +22,14 @@ variation *is* the architecture:
 engine/src/          the detector. Plain ESM, no runtime dependencies.
   rules.mjs            load and validate; rejects malformed rules at build time
   match/               text · structured (dockerfile, yaml, json, hcl) · custom js
+  taint.mjs            intra-procedural and cross-file source-to-sink taint tracking
+  diff.mjs             incremental git hunk scanner with surgical fix previews
+  guide.mjs            pre-edit security invariant and framework context generator
+  fix.mjs              deterministic surgical remediation engine
+  guard.mjs            real-time agent tool call execution firewall
+  shield.mjs           prompt poisoning and invisible unicode shield
+  mcp.mjs              native JSON-RPC 2.0 Model Context Protocol server (14 tools)
+  lsp.mjs              native Language Server Protocol (LSP 3.17) server
   findings.mjs         severity, confidence, derived priority, SLA
   redact.mjs           secret containment
   store.mjs            the findings lifecycle
@@ -70,8 +78,6 @@ read-only by construction, with a test that fails if either gains `Write`.
 
 ## What airtight does not do
 
-- **Taint analysis.** No call graph yet, so reachability is reported as
-  unknown rather than implied.
 - **Runtime or live cloud state.** It reads files. Infrastructure findings
   describe declared configuration, not what is actually deployed.
 - **Advisory reachability.** `deps` reports whether a package is vulnerable,

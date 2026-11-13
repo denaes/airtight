@@ -5,6 +5,16 @@ All notable changes to Airtight are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-11-13
+
+### Added
+- **Incremental Git Diff Hunk Scanner (`airtight diff` / `airtight_check_diff`)**: Evaluates *only* uncommitted working-tree or staged (`--staged`) git diff hunks (`@@ -a,b +c,d @@`) plus untracked files so coding agents can verify their latest edits in milliseconds without noise from pre-existing repository debt. Automatically attaches `fixAvailable` and a dry-run unified `suggestedFixDiff` when a mechanical fixer exists.
+- **Pre-Edit Security Invariant & Context Generator (`airtight guide` / `airtight_guide`)**: Synthesizes deterministic security invariants, forbidden sinks (that would trigger the edit hook), and idiomatic secure patterns *before* an agent writes code across 12 security domains (`sql`, `auth`, `oauth`, `tenancy`, `upload`, `ssrf`, `shell`, `llm`, `state`, `crypto`, `xss`, `iac`) and 7 auto-detected frameworks (`express`, `nextjs`, `fastapi`, `django`, `flask`, `gin`, `spring`).
+- **Token-Optimized Agent Output (`--compact` / `--agent` / `format: "compact"`)**: Single-line, zero-fluff reporting (`[PRIORITY/SEVERITY] file:line rule-id (CWE) [taint: ...] [FIXABLE] — fix`) across `detect`, `diff`, `guide`, `findings list`, `correlate`, `shield`, and MCP tools, reducing LLM context window consumption by ~85% while preserving full secret-vault redaction guarantees.
+
+### Changed
+- **20x Faster Cross-File Taint Analysis (`engine/src/taint.mjs`)**: Indexed global function declarations in an $O(1)$ reverse map, filtered non-code files (`CODE_EXTS`), added language keyword filtering and substring pre-checks before regex compilation, and cached split file lines, reducing whole-repository scan latency from ~44s to ~2.2s.
+
 ## [0.10.0] - 2026-10-31
 
 ### Added
