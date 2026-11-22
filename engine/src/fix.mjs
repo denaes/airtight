@@ -3,8 +3,8 @@
 // Generates and applies surgical, deterministic code patches for unambiguous,
 // mechanical findings without AST hallucinations or runtime guesswork.
 
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, statSync } from 'node:fs';
+import { execFileSync, execSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync, statSync, unlinkSync } from 'node:fs';
 import { join, relative, resolve, dirname } from 'node:path';
 import { scanFiles, collectTargets } from './scan.mjs';
 import * as store from './store.mjs';
@@ -373,6 +373,7 @@ export function applyFixes(targetPaths = ['.'], {
   dryRun = false,
   ruleFilter = null,
   rules = null,
+  verifyTestsCmd = null,
 } = {}) {
   const files = collectTargets(root, targetPaths);
   const { findings } = scanFiles({
@@ -412,6 +413,8 @@ export function applyFixes(targetPaths = ['.'], {
     filesToModify.get(absPath).rules.add(f.rule);
   }
 
+  const snapshots = [];
+
   // Apply code fixers
   for (const [absPath, fileInfo] of filesToModify.entries()) {
     let current = fileInfo.content;
@@ -437,6 +440,7 @@ export function applyFixes(targetPaths = ['.'], {
       });
 
       if (!dryRun) {
+        snapshots.push({ absPath, existed: true, content: fileInfo.content });
         writeFileSync(absPath, current, 'utf8');
       }
     }
@@ -465,14 +469,36 @@ export function applyFixes(targetPaths = ['.'], {
         fixedFindings.push({ rule: 'secret/private-key-pem', file: giFix.path, description: 'Added *.pem to .gitignore' });
       }
       if (!dryRun) {
-        writeFileSync(join(root, giFix.path), giFix.newContent, 'utf8');
+        const giAbs = join(root, giFix.path);
+        snapshots.push({ absPath: giAbs, existed: giFix.oldContent !== '', content: giFix.oldContent });
+        writeFileSync(giAbs, giFix.newContent, 'utf8');
       }
     }
   }
 
-  // Reconcile findings store if not dry run and store exists
+  let testVerification = null;
+  let rolledBack = false;
+  if (!dryRun && diffs.length > 0 && verifyTestsCmd) {
+    try {
+      execSync(verifyTestsCmd, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      testVerification = { passed: true, command: verifyTestsCmd };
+    } catch (err) {
+      for (const snap of snapshots) {
+        if (snap.existed) writeFileSync(snap.absPath, snap.content, 'utf8');
+        else if (existsSync(snap.absPath)) unlinkSync(snap.absPath);
+      }
+      rolledBack = true;
+      testVerification = {
+        passed: false,
+        command: verifyTestsCmd,
+        error: (err.stderr || err.stdout || err.message || 'test command failed').toString().trim().slice(0, 500),
+      };
+    }
+  }
+
+  // Reconcile findings store if not dry run and not rolled back and store exists
   let storeUpdated = false;
-  if (!dryRun && existsSync(join(root, store.STORE_PATH))) {
+  if (!dryRun && !rolledBack && existsSync(join(root, store.STORE_PATH))) {
     const currentStore = store.load(root);
     const rescanned = scanFiles({
       root,
@@ -487,10 +513,12 @@ export function applyFixes(targetPaths = ['.'], {
 
   return {
     dryRun,
-    fixedCount: fixedFindings.length,
-    filesCount: diffs.length,
-    fixedFindings,
+    fixedCount: rolledBack ? 0 : fixedFindings.length,
+    filesCount: rolledBack ? 0 : diffs.length,
+    fixedFindings: rolledBack ? [] : fixedFindings,
     diffs,
     storeUpdated,
+    rolledBack,
+    testVerification,
   };
 }

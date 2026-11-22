@@ -50,7 +50,7 @@ export function parseUnifiedZeroDiff(diffText) {
 /**
  * Collect modified files and their added/modified line ranges from git.
  */
-export function getDiffLineRanges(root, { staged = false, ref = null, paths = [] } = {}) {
+export function getDiffLineRanges(root, { staged = false, ref = null, base = null, paths = [] } = {}) {
   const rangesByAbsPath = new Map();
 
   const addRange = (absPath, range) => {
@@ -67,6 +67,12 @@ export function getDiffLineRanges(root, { staged = false, ref = null, paths = []
   try {
     if (staged) {
       diffOutput = execFileSync('git', ['diff', '--staged', '--unified=0', '--no-color'], {
+        cwd: root,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } else if (base) {
+      diffOutput = execFileSync('git', ['diff', '--unified=0', '--no-color', `${base}...HEAD`], {
         cwd: root,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -110,8 +116,8 @@ export function getDiffLineRanges(root, { staged = false, ref = null, paths = []
     for (const r of ranges) addRange(abs, r);
   }
 
-  // Include untracked files when not restricted to --staged
-  if (!staged) {
+  // Include untracked files when scanning local working tree (not --staged or --base PR comparisons)
+  if (!staged && !base) {
     try {
       const untrackedOut = execFileSync('git', ['ls-files', '--others', '--exclude-standard'], {
         cwd: root,
@@ -147,12 +153,13 @@ export function scanDiff({
   root = process.cwd(),
   staged = false,
   ref = null,
+  base = null,
   paths = [],
   rules = [],
   config = { detector: {} },
   isSuppressed = null,
 } = {}) {
-  const rangesByAbsPath = getDiffLineRanges(root, { staged, ref, paths });
+  const rangesByAbsPath = getDiffLineRanges(root, { staged, ref, base, paths });
   const files = [...rangesByAbsPath.keys()];
 
   const scanned = scanFiles({ root, files, rules, config, isSuppressed });
@@ -200,11 +207,55 @@ export function scanDiff({
     findings,
     changedFiles,
     staged,
-    ref: ref || (staged ? '--staged' : 'HEAD'),
+    ref: base ? `${base}...HEAD` : (ref || (staged ? '--staged' : 'HEAD')),
     meta: {
       filesScanned: files.length - scanned.skipped.length,
       changedFilesCount: changedFiles.length,
       rulesApplied: rules.length,
     },
   };
+}
+
+/**
+ * Extract a single-line GitHub suggestion replacement from a unified diff when safe.
+ */
+function extractSuggestionBlock(diffText) {
+  if (!diffText) return null;
+  const lines = diffText.split('\n');
+  const hunks = lines.filter((l) => l.startsWith('@@ '));
+  if (hunks.length !== 1) return null;
+  const removed = lines.filter((l) => l.startsWith('-') && !l.startsWith('--- '));
+  const added = lines.filter((l) => l.startsWith('+') && !l.startsWith('+++ '));
+  if (removed.length !== 1 || added.length !== 1) return null;
+  return added[0].slice(1);
+}
+
+/**
+ * Render diff findings as GitHub Pull Request inline review comments,
+ * with embedded suggestion blocks for mechanically fixable rules.
+ */
+export function renderPrComments({ findings = [], vault = null } = {}) {
+  const scrub = (s) => (vault ? vault.scrub(s) : s);
+  return findings.map((f) => {
+    const parts = [
+      `**[airtight · ${(f.severity || 'medium').toUpperCase()}]** \`${f.rule}\`${f.cwe ? ` (${f.cwe})` : ''}`,
+      '',
+      scrub(f.message || f.title || 'Security finding detected.'),
+    ];
+    if (f.fix) {
+      parts.push('', `**Fix:** ${scrub(f.fix)}`);
+    }
+    const suggestion = extractSuggestionBlock(f.suggestedFixDiff);
+    if (suggestion !== null) {
+      parts.push('', '```suggestion', scrub(suggestion), '```');
+    }
+    return {
+      path: f.file,
+      line: f.line,
+      side: 'RIGHT',
+      rule: f.rule,
+      severity: f.severity,
+      body: parts.join('\n'),
+    };
+  });
 }

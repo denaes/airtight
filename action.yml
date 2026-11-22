@@ -42,6 +42,10 @@ inputs:
     description: 'Verify declared controls in .airtight/controls.json'
     required: false
     default: 'false'
+  pr-comments:
+    description: 'Post inline PR review comments with suggested fixes on pull_request events'
+    required: false
+    default: 'false'
   fail-on-findings:
     description: 'Fail the step if findings are present'
     required: false
@@ -134,6 +138,40 @@ runs:
           ENGINE="${{ github.action_path }}/engine/src/cli.mjs"
         fi
         node "$ENGINE" controls verify
+
+    - name: Post Inline PR Review Comments
+      if: ${{ inputs.pr-comments == 'true' && github.event_name == 'pull_request' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        REPO: ${{ github.repository }}
+      run: |
+        ENGINE="${{ github.action_path }}/skill/scripts/engine/airtight.mjs"
+        if [ ! -f "$ENGINE" ]; then
+          ENGINE="${{ github.action_path }}/engine/src/cli.mjs"
+        fi
+        RULES="${{ github.action_path }}/skill/scripts/rules.json"
+        if [ ! -f "$RULES" ]; then
+          RULES="${{ github.action_path }}/engine/build/rules.json"
+        fi
+        export AIRTIGHT_RULES="$RULES"
+        git fetch origin "$BASE_REF" --depth=1 || true
+        COMMENTS=$(node "$ENGINE" diff --base "origin/$BASE_REF" --format pr-comments || true)
+        if [ -n "$COMMENTS" ] && [ "$COMMENTS" != "[]" ]; then
+          node -e "
+            const comments = JSON.parse(process.argv[1]);
+            const body = JSON.stringify({
+              commit_id: process.env.HEAD_SHA,
+              event: 'COMMENT',
+              body: 'Airtight found ' + comments.length + ' security issue(s) in this PR diff.',
+              comments: comments.slice(0, 20).map(c => ({ path: c.path, line: c.line, side: c.side, body: c.body }))
+            });
+            process.stdout.write(body);
+          " "$COMMENTS" | gh api "repos/${REPO}/pulls/${PR_NUMBER}/reviews" --method POST --input - || true
+        fi
 
     - name: Check Scan Result
       if: ${{ inputs.fail-on-findings == 'true' && steps.scan.outputs.exit-code != '0' }}

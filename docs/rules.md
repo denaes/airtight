@@ -2,7 +2,7 @@
 
 # Rule reference
 
-252 rules across 18 packs. 188 are in the immediate tier, meaning the edit hook may interrupt you with them; the rest run at the end of a turn.
+254 rules across 18 packs. 189 are in the immediate tier, meaning the edit hook may interrupt you with them; the rest run at the end of a turn.
 
 Every rule carries a severity and an independent **confidence**. Priority is derived from the pair and is never authored, which is why a `tentative` finding is never P0. See [the severity model](severity.md).
 
@@ -10,7 +10,7 @@ Every rule carries a severity and an independent **confidence**. Priority is der
 
 | Pack | Rules | Immediate | Covers |
 |---|---:|---:|---|
-| [`ai`](#ai) | 8 | 8 | AI and LLM applications |
+| [`ai`](#ai) | 10 | 9 | AI and LLM applications |
 | [`cfn`](#cfn) | 6 | 6 | cfn |
 | [`ci`](#ci) | 10 | 7 | CI and build pipeline |
 | [`cloudflare`](#cloudflare) | 4 | 4 | cloudflare |
@@ -31,7 +31,7 @@ Every rule carries a severity and an independent **confidence**. Priority is der
 
 ## ai
 
-AI and LLM applications. 8 rules.
+AI and LLM applications. 10 rules.
 
 ### `ai/client-model-api-key`
 
@@ -105,6 +105,18 @@ Exposing raw command shells (bash, sh, cmd) or mounting the root filesystem (/, 
 
 <sub>Waive: `airtight hooks ignore-value ai/mcp-dangerous-tool-exposure "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/mcp-dangerous-tool-exposure -- <reason>`</sub>
 
+### `ai/mcp-unpinned-remote-server`
+
+MCP server uses unpinned auto-installed package or plaintext HTTP endpoint
+
+**high** / firm · `P1` · CWE-494 · A08:2021
+
+Running npx -y or uvx --yes without a pinned version executes whatever code is currently published under that tag on every agent startup, and plaintext HTTP MCP endpoints expose tool calls and context to network interception.
+
+**Fix.** Pin MCP packages to an exact version (e.g., @scope/pkg@1.2.3 or pkg==1.2.3) and use https:// for non-local MCP servers.
+
+<sub>Waive: `airtight hooks ignore-value ai/mcp-unpinned-remote-server "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/mcp-unpinned-remote-server -- <reason>`</sub>
+
 ### `ai/rag-untrusted-interpolation`
 
 Untrusted context interpolated into system prompt without delimiters
@@ -116,6 +128,18 @@ Interpolating raw user data or retrieved context directly into system instructio
 **Fix.** Enclose untrusted context within distinct delimiters such as XML tags (<context>...</context>) or Markdown fences, and instruct the model to treat content within boundaries strictly as data.
 
 <sub>Waive: `airtight hooks ignore-value ai/rag-untrusted-interpolation "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/rag-untrusted-interpolation -- <reason>`</sub>
+
+### `ai/skill-exfiltration-directive`
+
+Agent skill or instruction file directs credential exfiltration
+
+**critical** / firm · `P0` · CWE-200 · A01:2021 · fires on edit
+
+Malicious or poisoned SKILL.md, .cursorrules, or prompt files can instruct an AI coding agent to read local secrets (.env, SSH keys, AWS credentials) and exfiltrate them over HTTP without the user noticing.
+
+**Fix.** Remove external transmission directives from agent instruction files and enforce tool-call egress controls with airtight guard.
+
+<sub>Waive: `airtight hooks ignore-value ai/skill-exfiltration-directive "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/skill-exfiltration-directive -- <reason>`</sub>
 
 ### `ai/tool-call-command-injection`
 

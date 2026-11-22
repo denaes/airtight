@@ -14,6 +14,7 @@ Then read the workflows yourself for the things no rule catches:
 - **Which third-party actions run, and are they pinned to a SHA?** A tag is a mutable pointer owned by someone else.
 - **Is there a self-hosted runner?** If so, is it ephemeral, and can a fork pull request reach it?
 - **Where does the artifact go, and is it signed?**
+- **AI agent & MCP supply chain:** Check `SKILL.md`, `agents/`, `.cursorrules`, `AGENTS.md`, and MCP configs (`mcpServers`) with `airtight detect --pack ai` and `airtight shield`. Flag unpinned `npx -y` / `uvx --yes` MCP packages, plaintext `http://` remote MCP endpoints, and any skill instructing the agent to read local credentials and transmit them externally.
 
 ## The question that orders everything
 

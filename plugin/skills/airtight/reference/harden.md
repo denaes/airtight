@@ -50,6 +50,12 @@ State, plainly:
 - **Changed beyond the fix**: anything you touched that was not a finding.
 - **Needs a human**: rotations, deploys, permission changes, anything outside the repository.
 
+To export remaining active/overdue findings to an issue tracker, run:
+
+```bash
+airtight findings export --format github-issues   # or: linear, jira, csv, json
+```
+
 A remediation report that implies completeness it does not have is worse than no report, because it ends the investigation.
 
 ## The way this command fails

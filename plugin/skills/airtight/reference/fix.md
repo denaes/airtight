@@ -53,6 +53,7 @@ airtight fix [paths...]
 
 When run without `--dry-run`:
 - The engine applies each surgical patch to the target files.
+- Pass `--verify-tests "<cmd>"` (e.g., `airtight fix --verify-tests "npm test"`) to run the project's test suite immediately after patching and **automatically roll back** all edits if any test fails.
 - If `.airtight/findings.ndjson` exists, the engine re-scans the repository and reconciles the store, marking the resolved findings as `fixed` with timestamps.
 
 ## 4. Verification

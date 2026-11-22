@@ -217,3 +217,80 @@ export function summarize(store) {
   }
   return { total: store.size, byStatus, bySeverity };
 }
+
+const LINEAR_PRIORITY = { critical: 1, high: 2, medium: 3, low: 4 };
+const JIRA_PRIORITY = { critical: 'Highest', high: 'High', medium: 'Medium', low: 'Low' };
+
+function csvEscape(value) {
+  const str = String(value ?? '');
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
+/**
+ * Export tracked findings in issue-tracker or spreadsheet formats.
+ * Supports: json, csv, github-issues, linear, jira.
+ */
+export function exportFindings(store, { format = 'json', status = 'active' } = {}) {
+  const records = [...store.values()]
+    .filter((r) => {
+      if (!status || status === 'all') return true;
+      if (status === 'active') return isActive(r);
+      return r.status === status;
+    })
+    .sort((a, b) => a.severity.localeCompare(b.severity) || a.id.localeCompare(b.id));
+
+  if (format === 'json') {
+    return JSON.stringify(records, null, 2);
+  }
+
+  if (format === 'csv') {
+    const header = 'id,status,severity,confidence,rule,cwe,location,due,title';
+    const rows = records.map((r) => [
+      r.id, r.status, r.severity, r.confidence, r.rule, r.cwe || '', r.location, r.due || '', r.title,
+    ].map(csvEscape).join(','));
+    return [header, ...rows].join('\n');
+  }
+
+  if (format === 'github-issues') {
+    const issues = records.map((r) => ({
+      title: `[airtight] [${r.severity.toUpperCase()}] ${r.rule}: ${r.title}`,
+      labels: ['security', `severity:${r.severity}`, r.status === 'regressed' ? 'regression' : 'airtight'],
+      body: [
+        `**Finding ID:** \`${r.id}\``,
+        `**Status:** \`${r.status}\``,
+        `**Rule:** \`${r.rule}\`${r.cwe ? ` (${r.cwe})` : ''}`,
+        `**Location:** \`${r.location}\``,
+        `**Confidence:** ${r.confidence}`,
+        r.due ? `**SLA Due:** ${r.due.slice(0, 10)}` : null,
+        '',
+        r.title,
+      ].filter((x) => x !== null).join('\n'),
+    }));
+    return JSON.stringify(issues, null, 2);
+  }
+
+  if (format === 'linear') {
+    const issues = records.map((r) => ({
+      title: `[${r.severity.toUpperCase()}] ${r.rule} at ${r.location}`,
+      priority: LINEAR_PRIORITY[r.severity] ?? 3,
+      labels: ['security', r.severity, r.domain].filter(Boolean),
+      description: `**ID:** \`${r.id}\`\n**Status:** \`${r.status}\`\n**CWE:** ${r.cwe || 'n/a'}\n**Location:** \`${r.location}\`\n\n${r.title}`,
+    }));
+    return JSON.stringify(issues, null, 2);
+  }
+
+  if (format === 'jira') {
+    const issues = records.map((r) => ({
+      fields: {
+        summary: `[airtight] [${r.severity.toUpperCase()}] ${r.rule} — ${r.location}`,
+        issuetype: { name: 'Bug' },
+        priority: { name: JIRA_PRIORITY[r.severity] ?? 'Medium' },
+        labels: ['security', 'airtight', `severity-${r.severity}`],
+        description: `Finding ID: ${r.id}\nStatus: ${r.status}\nRule: ${r.rule} (${r.cwe || 'n/a'})\nLocation: ${r.location}\n\n${r.title}`,
+      },
+    }));
+    return JSON.stringify(issues, null, 2);
+  }
+
+  throw new Error(`unknown export format: "${format}" (expected: json, csv, github-issues, linear, jira)`);
+}

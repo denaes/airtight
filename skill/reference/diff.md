@@ -14,8 +14,12 @@ Options:
 - `--compact` / `--agent`: single-line, token-optimized output per finding (`[PRIORITY/SEVERITY] file:line rule-id (CWE) [FIXABLE] — fix`).
 - `--staged`: scan only changes staged in the git index (`git diff --staged`).
 - `--ref <git-ref>`: compare the working tree against a specific branch or commit (default: `HEAD`).
+- `--base <branch>`: three-dot PR merge-base diff (`<branch>...HEAD`), ideal for pull requests.
 - `--tier immediate`: restrict to high-confidence hook-tier rules.
+- `--format pr-comments`: emit GitHub PR inline review comment JSON with embedded ```` ```suggestion ```` blocks for mechanical fixes.
 - `--json`: machine-readable output including `fixAvailable` and `suggestedFixDiff` unified patch previews.
+
+If the diff modifies authentication, authorization, middleware, validation schemas, or tenant scoping, escalate by running `airtight-reviewer` and `airtight-verifier` scoped to the changed hunks and their immediate callers.
 
 Exit codes:
 - `0`: no findings on any added or modified lines in the diff.

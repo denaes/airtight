@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "remote": {
+      "url": "http://mcp.internal.example:3000/sse"
+    }
+  }
+}

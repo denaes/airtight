@@ -7372,8 +7372,8 @@ var require_dist = __commonJS({
 
 // engine/src/cli.mjs
 import { execFileSync as execFileSync3 } from "node:child_process";
-import { readFileSync as readFileSync19, realpathSync as realpathSync2, statSync as statSync11, readdirSync as readdirSync6, existsSync as existsSync13 } from "node:fs";
-import { dirname as dirname10, join as join17, resolve as resolve11 } from "node:path";
+import { readFileSync as readFileSync20, realpathSync as realpathSync2, statSync as statSync12, readdirSync as readdirSync6, existsSync as existsSync14 } from "node:fs";
+import { dirname as dirname10, join as join17, resolve as resolve12 } from "node:path";
 import { fileURLToPath as fileURLToPath4, pathToFileURL } from "node:url";
 
 // engine/src/findings.mjs
@@ -11217,8 +11217,8 @@ function correlateAttackSurface(paths = ["."], { root = process.cwd() } = {}) {
 }
 
 // engine/src/fix.mjs
-import { execFileSync } from "node:child_process";
-import { existsSync as existsSync4, readFileSync as readFileSync8, writeFileSync as writeFileSync2, statSync as statSync6 } from "node:fs";
+import { execFileSync, execSync } from "node:child_process";
+import { existsSync as existsSync4, readFileSync as readFileSync8, writeFileSync as writeFileSync2, statSync as statSync6, unlinkSync } from "node:fs";
 import { join as join7, relative as relative5, resolve as resolve5, dirname as dirname3 } from "node:path";
 
 // engine/src/store.mjs
@@ -11373,6 +11373,86 @@ function summarize(store) {
     if (isActive(r)) bySeverity[r.severity] = (bySeverity[r.severity] ?? 0) + 1;
   }
   return { total: store.size, byStatus, bySeverity };
+}
+var LINEAR_PRIORITY = { critical: 1, high: 2, medium: 3, low: 4 };
+var JIRA_PRIORITY = { critical: "Highest", high: "High", medium: "Medium", low: "Low" };
+function csvEscape(value) {
+  const str = String(value ?? "");
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+function exportFindings(store, { format = "json", status: status2 = "active" } = {}) {
+  const records = [...store.values()].filter((r) => {
+    if (!status2 || status2 === "all") return true;
+    if (status2 === "active") return isActive(r);
+    return r.status === status2;
+  }).sort((a, b) => a.severity.localeCompare(b.severity) || a.id.localeCompare(b.id));
+  if (format === "json") {
+    return JSON.stringify(records, null, 2);
+  }
+  if (format === "csv") {
+    const header = "id,status,severity,confidence,rule,cwe,location,due,title";
+    const rows = records.map((r) => [
+      r.id,
+      r.status,
+      r.severity,
+      r.confidence,
+      r.rule,
+      r.cwe || "",
+      r.location,
+      r.due || "",
+      r.title
+    ].map(csvEscape).join(","));
+    return [header, ...rows].join("\n");
+  }
+  if (format === "github-issues") {
+    const issues = records.map((r) => ({
+      title: `[airtight] [${r.severity.toUpperCase()}] ${r.rule}: ${r.title}`,
+      labels: ["security", `severity:${r.severity}`, r.status === "regressed" ? "regression" : "airtight"],
+      body: [
+        `**Finding ID:** \`${r.id}\``,
+        `**Status:** \`${r.status}\``,
+        `**Rule:** \`${r.rule}\`${r.cwe ? ` (${r.cwe})` : ""}`,
+        `**Location:** \`${r.location}\``,
+        `**Confidence:** ${r.confidence}`,
+        r.due ? `**SLA Due:** ${r.due.slice(0, 10)}` : null,
+        "",
+        r.title
+      ].filter((x) => x !== null).join("\n")
+    }));
+    return JSON.stringify(issues, null, 2);
+  }
+  if (format === "linear") {
+    const issues = records.map((r) => ({
+      title: `[${r.severity.toUpperCase()}] ${r.rule} at ${r.location}`,
+      priority: LINEAR_PRIORITY[r.severity] ?? 3,
+      labels: ["security", r.severity, r.domain].filter(Boolean),
+      description: `**ID:** \`${r.id}\`
+**Status:** \`${r.status}\`
+**CWE:** ${r.cwe || "n/a"}
+**Location:** \`${r.location}\`
+
+${r.title}`
+    }));
+    return JSON.stringify(issues, null, 2);
+  }
+  if (format === "jira") {
+    const issues = records.map((r) => ({
+      fields: {
+        summary: `[airtight] [${r.severity.toUpperCase()}] ${r.rule} \u2014 ${r.location}`,
+        issuetype: { name: "Bug" },
+        priority: { name: JIRA_PRIORITY[r.severity] ?? "Medium" },
+        labels: ["security", "airtight", `severity-${r.severity}`],
+        description: `Finding ID: ${r.id}
+Status: ${r.status}
+Rule: ${r.rule} (${r.cwe || "n/a"})
+Location: ${r.location}
+
+${r.title}`
+      }
+    }));
+    return JSON.stringify(issues, null, 2);
+  }
+  throw new Error(`unknown export format: "${format}" (expected: json, csv, github-issues, linear, jira)`);
 }
 
 // engine/src/fix.mjs
@@ -11682,7 +11762,8 @@ function applyFixes(targetPaths = ["."], {
   root = process.cwd(),
   dryRun = false,
   ruleFilter = null,
-  rules = null
+  rules = null,
+  verifyTestsCmd = null
 } = {}) {
   const files = collectTargets(root, targetPaths);
   const { findings } = scanFiles({
@@ -11717,6 +11798,7 @@ function applyFixes(targetPaths = ["."], {
     }
     filesToModify.get(absPath).rules.add(f.rule);
   }
+  const snapshots = [];
   for (const [absPath, fileInfo] of filesToModify.entries()) {
     let current = fileInfo.content;
     const rulesApplied = [];
@@ -11738,6 +11820,7 @@ function applyFixes(targetPaths = ["."], {
         rules: rulesApplied
       });
       if (!dryRun) {
+        snapshots.push({ absPath, existed: true, content: fileInfo.content });
         writeFileSync2(absPath, current, "utf8");
       }
     }
@@ -11763,12 +11846,33 @@ function applyFixes(targetPaths = ["."], {
         fixedFindings.push({ rule: "secret/private-key-pem", file: giFix.path, description: "Added *.pem to .gitignore" });
       }
       if (!dryRun) {
-        writeFileSync2(join7(root, giFix.path), giFix.newContent, "utf8");
+        const giAbs = join7(root, giFix.path);
+        snapshots.push({ absPath: giAbs, existed: giFix.oldContent !== "", content: giFix.oldContent });
+        writeFileSync2(giAbs, giFix.newContent, "utf8");
       }
     }
   }
+  let testVerification = null;
+  let rolledBack = false;
+  if (!dryRun && diffs.length > 0 && verifyTestsCmd) {
+    try {
+      execSync(verifyTestsCmd, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      testVerification = { passed: true, command: verifyTestsCmd };
+    } catch (err) {
+      for (const snap of snapshots) {
+        if (snap.existed) writeFileSync2(snap.absPath, snap.content, "utf8");
+        else if (existsSync4(snap.absPath)) unlinkSync(snap.absPath);
+      }
+      rolledBack = true;
+      testVerification = {
+        passed: false,
+        command: verifyTestsCmd,
+        error: (err.stderr || err.stdout || err.message || "test command failed").toString().trim().slice(0, 500)
+      };
+    }
+  }
   let storeUpdated = false;
-  if (!dryRun && existsSync4(join7(root, STORE_PATH))) {
+  if (!dryRun && !rolledBack && existsSync4(join7(root, STORE_PATH))) {
     const currentStore = load(root);
     const rescanned = scanFiles({
       root,
@@ -11782,11 +11886,13 @@ function applyFixes(targetPaths = ["."], {
   }
   return {
     dryRun,
-    fixedCount: fixedFindings.length,
-    filesCount: diffs.length,
-    fixedFindings,
+    fixedCount: rolledBack ? 0 : fixedFindings.length,
+    filesCount: rolledBack ? 0 : diffs.length,
+    fixedFindings: rolledBack ? [] : fixedFindings,
     diffs,
-    storeUpdated
+    storeUpdated,
+    rolledBack,
+    testVerification
   };
 }
 
@@ -12755,7 +12861,7 @@ function parseUnifiedZeroDiff(diffText) {
   }
   return fileRanges;
 }
-function getDiffLineRanges(root, { staged = false, ref = null, paths = [] } = {}) {
+function getDiffLineRanges(root, { staged = false, ref = null, base = null, paths = [] } = {}) {
   const rangesByAbsPath = /* @__PURE__ */ new Map();
   const addRange = (absPath, range) => {
     try {
@@ -12770,6 +12876,12 @@ function getDiffLineRanges(root, { staged = false, ref = null, paths = [] } = {}
   try {
     if (staged) {
       diffOutput = execFileSync2("git", ["diff", "--staged", "--unified=0", "--no-color"], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+    } else if (base) {
+      diffOutput = execFileSync2("git", ["diff", "--unified=0", "--no-color", `${base}...HEAD`], {
         cwd: root,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"]
@@ -12811,7 +12923,7 @@ ${cached}`;
     const abs = resolve8(root, relPath);
     for (const r of ranges) addRange(abs, r);
   }
-  if (!staged) {
+  if (!staged && !base) {
     try {
       const untrackedOut = execFileSync2("git", ["ls-files", "--others", "--exclude-standard"], {
         cwd: root,
@@ -12838,12 +12950,13 @@ function scanDiff({
   root = process.cwd(),
   staged = false,
   ref = null,
+  base = null,
   paths = [],
   rules = [],
   config = { detector: {} },
   isSuppressed = null
 } = {}) {
-  const rangesByAbsPath = getDiffLineRanges(root, { staged, ref, paths });
+  const rangesByAbsPath = getDiffLineRanges(root, { staged, ref, base, paths });
   const files = [...rangesByAbsPath.keys()];
   const scanned = scanFiles({ root, files, rules, config, isSuppressed });
   let findings = scanned.findings.filter((f) => {
@@ -12885,13 +12998,48 @@ function scanDiff({
     findings,
     changedFiles,
     staged,
-    ref: ref || (staged ? "--staged" : "HEAD"),
+    ref: base ? `${base}...HEAD` : ref || (staged ? "--staged" : "HEAD"),
     meta: {
       filesScanned: files.length - scanned.skipped.length,
       changedFilesCount: changedFiles.length,
       rulesApplied: rules.length
     }
   };
+}
+function extractSuggestionBlock(diffText) {
+  if (!diffText) return null;
+  const lines = diffText.split("\n");
+  const hunks = lines.filter((l) => l.startsWith("@@ "));
+  if (hunks.length !== 1) return null;
+  const removed = lines.filter((l) => l.startsWith("-") && !l.startsWith("--- "));
+  const added = lines.filter((l) => l.startsWith("+") && !l.startsWith("+++ "));
+  if (removed.length !== 1 || added.length !== 1) return null;
+  return added[0].slice(1);
+}
+function renderPrComments({ findings = [], vault = null } = {}) {
+  const scrub = (s) => vault ? vault.scrub(s) : s;
+  return findings.map((f) => {
+    const parts = [
+      `**[airtight \xB7 ${(f.severity || "medium").toUpperCase()}]** \`${f.rule}\`${f.cwe ? ` (${f.cwe})` : ""}`,
+      "",
+      scrub(f.message || f.title || "Security finding detected.")
+    ];
+    if (f.fix) {
+      parts.push("", `**Fix:** ${scrub(f.fix)}`);
+    }
+    const suggestion = extractSuggestionBlock(f.suggestedFixDiff);
+    if (suggestion !== null) {
+      parts.push("", "```suggestion", scrub(suggestion), "```");
+    }
+    return {
+      path: f.file,
+      line: f.line,
+      side: "RIGHT",
+      rule: f.rule,
+      severity: f.severity,
+      body: parts.join("\n")
+    };
+  });
 }
 
 // engine/src/guide.mjs
@@ -13405,7 +13553,7 @@ function renderGuideCompact(guide) {
 // engine/src/mcp.mjs
 var HERE2 = dirname6(fileURLToPath2(import.meta.url));
 var SERVER_NAME = "airtight";
-var SERVER_VERSION = "0.11.0";
+var SERVER_VERSION = "0.12.0";
 var PROTOCOL_VERSION = "2024-11-05";
 function loadRulesBundle(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync9(env.AIRTIGHT_RULES)) {
@@ -14139,7 +14287,7 @@ function createMcpServer({ root = process.cwd(), env = process.env, input = proc
   };
 }
 function runMcpServer(io = { out: (s) => process.stdout.write(s) }, env = process.env) {
-  return new Promise((resolve12) => {
+  return new Promise((resolve13) => {
     const server = createMcpServer({
       root: process.cwd(),
       env,
@@ -14151,7 +14299,7 @@ function runMcpServer(io = { out: (s) => process.stdout.write(s) }, env = proces
       if (finished) return;
       finished = true;
       server.close();
-      resolve12(0);
+      resolve13(0);
     };
     process.stdin.on("close", finish);
     process.stdin.on("end", finish);
@@ -14738,7 +14886,7 @@ import { dirname as dirname9, join as join16, basename as basename4 } from "node
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var HERE3 = dirname9(fileURLToPath3(import.meta.url));
 var LSP_SERVER_NAME = "airtight-lsp";
-var LSP_SERVER_VERSION = "0.11.0";
+var LSP_SERVER_VERSION = "0.12.0";
 function loadRulesBundle2(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync12(env.AIRTIGHT_RULES)) {
     return compileAll(JSON.parse(readFileSync18(env.AIRTIGHT_RULES, "utf8")));
@@ -14983,7 +15131,7 @@ ${json}`);
   };
 }
 function runLspServer(io = { out: (s) => process.stdout.write(s) }, env = process.env) {
-  return new Promise((resolve12) => {
+  return new Promise((resolve13) => {
     const server = createLspServer({
       input: process.stdin,
       output: process.stdout,
@@ -14991,16 +15139,84 @@ function runLspServer(io = { out: (s) => process.stdout.write(s) }, env = proces
     });
     const finish = () => {
       server.close();
-      resolve12(0);
+      resolve13(0);
     };
     process.stdin.on("close", finish);
     process.stdin.on("end", finish);
   });
 }
 
+// engine/src/verify-report.mjs
+import { existsSync as existsSync13, readFileSync as readFileSync19, statSync as statSync11 } from "node:fs";
+import { relative as relative10, resolve as resolve11 } from "node:path";
+var CITATION_REGEX = /(?:^|[\s(`[,])((?:[A-Za-z0-9_.\-/]*\/[A-Za-z0-9_.\-]+|[A-Za-z0-9_.\-]+\.[A-Za-z0-9]{1,12})):(\d+)(?:-(\d+))?(?=[\s)`\],.;:]|$)/g;
+var IGNORED_PREFIXES = ["http:", "https:", "file:", "mailto:", "urn:", "cwe-", "owasp:"];
+function verifyReportCitations(reportText, { root = process.cwd() } = {}) {
+  const absRoot = resolve11(root);
+  const lineCountCache = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Set();
+  const valid = [];
+  const invalid = [];
+  for (const match of String(reportText || "").matchAll(CITATION_REGEX)) {
+    const file = match[1];
+    const start = Number.parseInt(match[2], 10);
+    const end = match[3] ? Number.parseInt(match[3], 10) : start;
+    const raw = `${file}:${match[2]}${match[3] ? `-${match[3]}` : ""}`;
+    const lower = file.toLowerCase();
+    if (IGNORED_PREFIXES.some((p) => lower.startsWith(p))) continue;
+    if (seen.has(raw)) continue;
+    seen.add(raw);
+    const absPath = resolve11(absRoot, file);
+    const relFromRoot = relative10(absRoot, absPath);
+    if (relFromRoot.startsWith("..") || relFromRoot === "") {
+      invalid.push({ citation: raw, file, start, end, reason: "path escapes repository root" });
+      continue;
+    }
+    if (!existsSync13(absPath)) {
+      invalid.push({ citation: raw, file, start, end, reason: "file does not exist" });
+      continue;
+    }
+    let isFile = false;
+    try {
+      isFile = statSync11(absPath).isFile();
+    } catch {
+      isFile = false;
+    }
+    if (!isFile) {
+      invalid.push({ citation: raw, file, start, end, reason: "target is not a regular file" });
+      continue;
+    }
+    let lineCount = lineCountCache.get(absPath);
+    if (lineCount === void 0) {
+      const content = readFileSync19(absPath, "utf8");
+      lineCount = content === "" ? 0 : content.split("\n").length;
+      lineCountCache.set(absPath, lineCount);
+    }
+    if (start < 1 || end < start || end > lineCount) {
+      invalid.push({
+        citation: raw,
+        file,
+        start,
+        end,
+        lineCount,
+        reason: `line range ${start}-${end} out of bounds (file has ${lineCount} lines)`
+      });
+      continue;
+    }
+    valid.push({ citation: raw, file, start, end, lineCount });
+  }
+  return {
+    totalCitations: valid.length + invalid.length,
+    validCount: valid.length,
+    invalidCount: invalid.length,
+    valid,
+    invalid
+  };
+}
+
 // engine/src/cli.mjs
 var HERE4 = dirname10(fileURLToPath4(import.meta.url));
-var VERSION = "0.11.0";
+var VERSION = "0.12.0";
 var USAGE = `airtight ${VERSION} \u2014 deterministic security rule engine
 
   airtight detect [paths...]        scan for security findings (default: .)
@@ -15011,7 +15227,8 @@ var USAGE = `airtight ${VERSION} \u2014 deterministic security rule engine
   airtight map [paths...]           map HTTP entry points and nearby sinks
   airtight correlate [paths...]     correlate IaC exposure with application sinks
   airtight mcp                      start Model Context Protocol (MCP) stdio server
-  airtight findings <sub>           sync | list | accept | overdue
+  airtight findings <sub>           sync | list | accept | overdue | export
+  airtight verify-report [file]     verify file:line citations in a review report
   airtight controls <sub>           verify | coverage | export
   airtight guard <tool> [args...]   evaluate agent tool call safety in real time
   airtight shield [paths...]        scan context & documentation for prompt poisoning
@@ -15029,6 +15246,8 @@ Options
   --compact, --agent     token-optimized 1-line-per-finding output for AI agents
   --staged               restrict diff scan to staged git index changes
   --ref <git-ref>        diff against a specific git ref (for airtight diff)
+  --base <branch>        three-dot PR merge-base diff (<base>...HEAD)
+  --verify-tests <cmd>   run test command after fix and roll back on failure
   --stack <framework>    target framework for airtight guide (e.g. express, nextjs, fastapi)
   --dry-run              preview unified diffs without modifying files
   --rule <id>            restrict fix to a specific rule
@@ -15049,11 +15268,11 @@ Options
 function checkStaleRules(bundlePath) {
   try {
     const rulesDir = join17(HERE4, "..", "rules");
-    if (!existsSync13(rulesDir)) return;
-    const bundleStat = statSync11(bundlePath);
+    if (!existsSync14(rulesDir)) return;
+    const bundleStat = statSync12(bundlePath);
     const yamlFiles = readdirSync6(rulesDir).filter((f) => f.endsWith(".yaml") || f.endsWith(".yml"));
     for (const f of yamlFiles) {
-      const yamlStat = statSync11(join17(rulesDir, f));
+      const yamlStat = statSync12(join17(rulesDir, f));
       if (yamlStat.mtimeMs > bundleStat.mtimeMs) {
         process.stderr.write(
           `[airtight warning] rule source 'engine/rules/${f}' is newer than compiled bundle '${bundlePath}'. Run: npm run build:rules
@@ -15073,7 +15292,7 @@ function loadRules3(env) {
   ].filter(Boolean);
   for (const path of candidates) {
     try {
-      const data = JSON.parse(readFileSync19(path, "utf8"));
+      const data = JSON.parse(readFileSync20(path, "utf8"));
       checkStaleRules(path);
       return compileAll(data);
     } catch (err) {
@@ -15096,7 +15315,9 @@ var FLAGS_WITH_VALUES = /* @__PURE__ */ new Set([
   "--format",
   "--rule",
   "--ref",
-  "--stack"
+  "--base",
+  "--stack",
+  "--verify-tests"
 ]);
 function getChangedFilesSince(root, ref) {
   try {
@@ -15112,9 +15333,9 @@ function getChangedFilesSince(root, ref) {
     });
     const set = new Set(
       `${diffOut}
-${untrackedOut}`.split("\n").map((l) => l.trim()).filter(Boolean).map((p) => resolve11(root, p)).filter((p) => {
+${untrackedOut}`.split("\n").map((l) => l.trim()).filter(Boolean).map((p) => resolve12(root, p)).filter((p) => {
         try {
-          return statSync11(p).isFile();
+          return statSync12(p).isFile();
         } catch {
           return false;
         }
@@ -15177,14 +15398,14 @@ function runScan(opts, env, { defaultPaths = ["."] } = {}) {
   if (opts.flags.since) {
     const changed = getChangedFilesSince(root, opts.flags.since);
     if (opts.paths.length) {
-      const targetPaths = opts.paths.map((p) => resolve11(root, p));
+      const targetPaths = opts.paths.map((p) => resolve12(root, p));
       files = changed.filter((f) => targetPaths.some((t) => f === t || f.startsWith(t.endsWith("/") ? t : `${t}/`)));
     } else {
       files = changed;
     }
   } else {
     const paths = opts.paths.length ? opts.paths : defaultPaths;
-    files = collectTargets(root, paths.map((p) => resolve11(root, p)));
+    files = collectTargets(root, paths.map((p) => resolve12(root, p)));
   }
   const scanned = scanFiles({ root, files, rules, config, isSuppressed });
   let findings = scanned.findings;
@@ -15194,7 +15415,7 @@ function runScan(opts, env, { defaultPaths = ["."] } = {}) {
       const allDeps = [];
       for (const lf of lockfiles) {
         try {
-          const content = readFileSync19(lf, "utf8");
+          const content = readFileSync20(lf, "utf8");
           const parsed = parseLockfile(lf, content);
           if (parsed?.dependencies?.length) {
             allDeps.push(...parsed.dependencies);
@@ -15239,7 +15460,7 @@ function runScan(opts, env, { defaultPaths = ["."] } = {}) {
   }
   let baselineIgnored = 0;
   if (opts.flags.baseline) {
-    const baselineIds = loadBaseline(resolve11(root, opts.flags.baseline));
+    const baselineIds = loadBaseline(resolve12(root, opts.flags.baseline));
     const totalBefore = findings.length;
     findings = filterBaseline(findings, baselineIds);
     baselineIgnored = totalBefore - findings.length;
@@ -15278,8 +15499,8 @@ function cmdDetect(argv, io, env) {
 function cmdDiff(argv, io, env) {
   const opts = parseArgs(argv);
   const format = opts.format || (opts.json ? "json" : opts.compact ? "compact" : "text");
-  if (format !== "text" && format !== "json" && format !== "compact") {
-    throw new Error(`unknown output format: "${format}" (expected: text, json, compact)`);
+  if (format !== "text" && format !== "json" && format !== "compact" && format !== "pr-comments") {
+    throw new Error(`unknown output format: "${format}" (expected: text, json, compact, pr-comments)`);
   }
   const root = process.cwd();
   let rules = loadRules3(env);
@@ -15297,6 +15518,7 @@ function cmdDiff(argv, io, env) {
     root,
     staged: Boolean(opts.flags.staged),
     ref: opts.flags.ref || null,
+    base: opts.flags.base || null,
     paths: opts.paths,
     rules,
     config,
@@ -15312,6 +15534,9 @@ function cmdDiff(argv, io, env) {
       findings: res.findings
     });
     io.out(JSON.stringify(payload2, null, 2));
+  } else if (format === "pr-comments") {
+    const comments = renderPrComments({ findings: res.findings, vault: res.vault });
+    io.out(JSON.stringify(comments, null, 2));
   } else if (format === "compact") {
     io.out(renderCompact({
       findings: res.findings,
@@ -15446,8 +15671,15 @@ ${s.total} tracked: ${Object.entries(s.byStatus).map(([k, v]) => `${v} ${k}`).jo
 ${late.length} finding(s) past their remediation deadline.`);
       return late.length ? 2 : 0;
     }
+    case "export": {
+      const format = opts.format || "json";
+      const status2 = opts.flags.status || "active";
+      const out = exportFindings(load(root), { format, status: status2 });
+      io.out(out);
+      return 0;
+    }
     default:
-      io.err("usage: airtight findings <sync|list|accept|overdue>");
+      io.err("usage: airtight findings <sync|list|accept|overdue|export>");
       return 1;
   }
 }
@@ -15577,7 +15809,7 @@ ${results.length} control(s): ${results.length - failing - broken - unverifiable
 function cmdSbom(argv, io, env) {
   const opts = parseArgs(argv);
   const root = process.cwd();
-  const target = opts.paths.length ? resolve11(root, opts.paths[0]) : root;
+  const target = opts.paths.length ? resolve12(root, opts.paths[0]) : root;
   const sbom = generateCycloneDx({ root: target });
   io.out(sbom);
   return 0;
@@ -15645,15 +15877,21 @@ function cmdCorrelate(argv, io, env) {
 }
 function cmdFix(argv, io, env) {
   const opts = parseArgs(argv);
-  const root = opts.paths.length === 1 && existsSync13(opts.paths[0]) && statSync11(opts.paths[0]).isDirectory() ? resolve11(opts.paths[0]) : process.cwd();
+  const root = opts.paths.length === 1 && existsSync14(opts.paths[0]) && statSync12(opts.paths[0]).isDirectory() ? resolve12(opts.paths[0]) : process.cwd();
   const paths = opts.paths.length ? opts.paths : ["."];
   const dryRun = Boolean(opts.flags["dry-run"]);
   const ruleFilter = opts.flags.rule || null;
+  const verifyTestsCmd = opts.flags["verify-tests"] || null;
   const rules = loadRules3(env);
-  const result = applyFixes(paths, { root, dryRun, ruleFilter, rules });
+  const result = applyFixes(paths, { root, dryRun, ruleFilter, rules, verifyTestsCmd });
   if (opts.json) {
     io.out(JSON.stringify(result, null, 2));
-    return 0;
+    return result.rolledBack ? 1 : 0;
+  }
+  if (result.rolledBack) {
+    io.err(`airtight fix: test verification failed (${verifyTestsCmd}); rolled back ${result.diffs.length} file(s).`);
+    if (result.testVerification?.error) io.err(result.testVerification.error);
+    return 1;
   }
   if (result.filesCount === 0) {
     io.out("airtight fix: no fixable mechanical findings found.");
@@ -15668,10 +15906,29 @@ function cmdFix(argv, io, env) {
   if (dryRun) {
     io.out("\n[dry-run] No files were modified. Re-run without --dry-run to apply these fixes.");
   } else {
+    const verifiedMsg = result.testVerification?.passed ? " Tests verified." : "";
     io.out(`
-[ok] Successfully applied fixes.${result.storeUpdated ? " Updated .airtight/findings.ndjson." : ""}`);
+[ok] Successfully applied fixes.${verifiedMsg}${result.storeUpdated ? " Updated .airtight/findings.ndjson." : ""}`);
   }
   return 0;
+}
+function cmdVerifyReport(argv, io) {
+  const opts = parseArgs(argv);
+  const root = process.cwd();
+  const filePath = opts.files?.[0] || opts.paths[0] || null;
+  const content = filePath ? readFileSync20(resolve12(root, filePath), "utf8") : readStdin();
+  const result = verifyReportCitations(content, { root });
+  if (opts.json) {
+    io.out(JSON.stringify(result, null, 2));
+  } else if (result.invalidCount === 0) {
+    io.out(`airtight verify-report: ${result.validCount}/${result.totalCitations} citation(s) verified.`);
+  } else {
+    io.err(`airtight verify-report: ${result.invalidCount} invalid citation(s) out of ${result.totalCitations}:`);
+    for (const inv of result.invalid) {
+      io.err(`  - ${inv.citation}: ${inv.reason}`);
+    }
+  }
+  return result.invalidCount > 0 ? 2 : 0;
 }
 function cmdGuard(argv, io, env) {
   const [toolName, ...rest] = argv;
@@ -15799,6 +16056,8 @@ function run(argv, io = defaultIo(), env = process.env) {
         return cmdDashboard(rest, io, env);
       case "findings":
         return cmdFindings(rest, io, env);
+      case "verify-report":
+        return cmdVerifyReport(rest, io);
       case "context":
         return cmdContext(rest, io, env);
       case "sbom":

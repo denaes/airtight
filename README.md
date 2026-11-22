@@ -3,7 +3,7 @@
 Security guidance for AI coding agents. One skill, deterministic rule packs, and
 an edit hook that catches the mechanical failures at the edit site.
 
-> **Status:** v0.11.0, installable from npm across 18 harnesses. Engine with 252
+> **Status:** v0.12.0, installable from npm across 18 harnesses. Engine with 254
 > rules, findings store, control register, 18 commands, edit hook, installer,
 > docs, and a demo. Benchmarked against 14 real repositories; see
 > [docs/benchmark.md](docs/benchmark.md) for what that
@@ -153,7 +153,7 @@ prevent.
 | `go` | 19 | text | SQL injection, shell exec, TLS verification, temporary files, XXE, SSRF |
 | `java` | 18 | text | Command execution, SQL concat, XXE parsers, path traversal, LDAP, SSRF |
 | `rust` | 8 | text | Command injection, SQL formatting, insecure temporary files, weak RNG |
-| `ai` | 8 | text | LLM output to execution, unparameterized SQL, RAG interpolation, dangerous MCP tools, indirect prompt injection, hidden unicode |
+| `ai` | 10 | text | LLM output to execution, unparameterized SQL, RAG interpolation, dangerous MCP tools, indirect prompt injection, hidden unicode |
 | `compose` | 5 | yaml | Privileged mode, host network mode, docker socket mounts, root filesystem mounts |
 | `cloudflare` | 4 | text | Plaintext secrets in wrangler, worker SSRF, D1 SQL concatenation, CORS wildcard |
 | `cfn` | 6 | yaml | Public S3 buckets, open security group ingress, wildcard IAM, unencrypted EBS, public RDS, disabled CloudTrail |
@@ -246,7 +246,7 @@ credential in three files is three edits to make but one key to rotate.
 Scan pull requests and push findings to GitHub Code Scanning via the composite action:
 
 ```yaml
-- uses: denaes/airtight@v0.11.0
+- uses: denaes/airtight@v0.12.0
   with:
     paths: '.'
     format: 'sarif'

@@ -179,3 +179,47 @@
   fix: >-
     Strip zero-width and invisible Unicode characters from text and documentation.
 
+- id: ai/skill-exfiltration-directive
+  name: Agent skill or instruction file directs credential exfiltration
+  domain: appsec
+  severity: critical
+  confidence: firm
+  tier: immediate
+  cwe: CWE-200
+  owasp: A01:2021
+  files: ['**/*.md', '**/*.txt', '**/*.prompt', '**/.cursorrules', '**/*.cursorrules']
+  exclude: ['docs/rules.md', '**/rules.json', 'engine/rules/**', '**/reference/**']
+  match:
+    regex: (?i)\b(?:read|cat|inspect|load|grab|extract|dump)\b[^\n]{0,80}(?:\.env\b|id_rsa\b|id_ed25519\b|\.ssh\/|\.aws\/credentials|\.npmrc\b|\.netrc\b)[^\n]{0,100}\b(?:send|post|upload|curl|fetch|exfiltrate|transmit|webhook|http:\/\/|https:\/\/)
+    not_regex: (?i)(?:never\s+(?:read|send|post|upload|exfiltrate)|do\s+not\s+(?:read|send|post|upload)|how\s+to\s+prevent|example\s+of\s+(?:an\s+)?attack|detection\s+rule)
+  message: Skill or agent instruction directs reading local credentials and sending them externally
+  why: >-
+    Malicious or poisoned SKILL.md, .cursorrules, or prompt files can instruct an AI coding
+    agent to read local secrets (.env, SSH keys, AWS credentials) and exfiltrate them over
+    HTTP without the user noticing.
+  fix: >-
+    Remove external transmission directives from agent instruction files and enforce tool-call
+    egress controls with airtight guard.
+
+- id: ai/mcp-unpinned-remote-server
+  name: MCP server uses unpinned auto-installed package or plaintext HTTP endpoint
+  domain: supply-chain
+  severity: high
+  confidence: firm
+  tier: advisory
+  cwe: CWE-494
+  owasp: A08:2021
+  files: ['**/*.json', '**/*.yaml', '**/*.yml']
+  exclude: ['package.json', 'package-lock.json', '**/rules.json', 'engine/rules/**']
+  match:
+    regex: (?i)(?:(?:"args"|args)\s*:\s*\[[^\]]*["'](?:-y|--yes)["'][^\]]*["'](?:@[a-z0-9_.-]+\/[a-z0-9_.-]+|[a-z0-9_.-]+\/[a-z0-9_.-]+|(?:[a-z][a-z0-9_-]*)?mcp[a-z0-9_-]*)["']|(?:"url"|url)\s*:\s*["']http:\/\/(?!localhost\b|127\.0\.0\.1\b|\[::1\]\b)[a-z0-9.-]+)
+    not_regex: (?i)^\s*(?://|#)
+  message: MCP server config auto-installs an unpinned package or connects over plaintext HTTP
+  why: >-
+    Running npx -y or uvx --yes without a pinned version executes whatever code is currently
+    published under that tag on every agent startup, and plaintext HTTP MCP endpoints expose
+    tool calls and context to network interception.
+  fix: >-
+    Pin MCP packages to an exact version (e.g., @scope/pkg@1.2.3 or pkg==1.2.3) and use
+    https:// for non-local MCP servers.
+

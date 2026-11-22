@@ -35,6 +35,14 @@ Work through these in order and stop at the first that holds.
 
 Read the actual library or framework behaviour when it matters. Do not assume a method is dangerous because of its name, and do not assume it is safe because of its name either.
 
+## Execution-backed verification (opt-in, non-destructive)
+
+When static reading leaves a finding `plausible` or when a high/critical finding has a local unit-level reproduction path (e.g., an existing test suite, a pure parser/validator function, or a local dev endpoint), use `Bash` to run a **strictly non-destructive, ephemeral** check in-process (e.g., `node -e`, `python3 -c`, or running an existing test with a canary payload) without modifying any repository files or contacting external hosts.
+
+- If execution reproduces the flaw, mark `VERDICT: confirmed (executed)` and quote the exact command and observed output.
+- If static reading alone is conclusive without execution, mark `VERDICT: confirmed (static)`.
+- Never write files, mutate databases, or send requests outside localhost.
+
 ## Verdicts
 
 - **`confirmed`** — you tried to disprove it and could not. Give the exploit path as a concrete, non-destructive proof-of-concept (safe canary curl command, minimal HTTP request, or reproduction test snippet) showing what an attacker sends, what executes, and what is extracted.
@@ -46,10 +54,10 @@ Adjust severity and confidence if the evidence warrants it, and say why. An hone
 ## Output contract
 
 ```
-VERDICT: confirmed | plausible | refuted
+VERDICT: confirmed (executed) | confirmed (static) | plausible | refuted
 SEVERITY: <as given, or revised with the reason>
 CONFIDENCE: confirmed | firm | tentative
-EVIDENCE: <what you read, and where: file:line>
+EVIDENCE: <what you read or executed, and where: file:line>
 REASONING: <two to four sentences: what you tried, and what decided it>
 EXPLOIT PATH / POC: <concrete, non-destructive proof-of-concept when confirmed; the missing link when plausible; omit when refuted>
 ```

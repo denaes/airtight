@@ -34,11 +34,12 @@ import { evaluateGuard } from './guard.mjs';
 import { runLspServer } from './lsp.mjs';
 import { scanWorkspaceShield } from './shield.mjs';
 import { compileDashboardData, renderTerminalDashboard } from './dashboard.mjs';
-import { scanDiff } from './diff.mjs';
+import { scanDiff, renderPrComments } from './diff.mjs';
 import { buildSecurityGuide, renderGuideText, renderGuideCompact } from './guide.mjs';
+import { verifyReportCitations } from './verify-report.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERSION = '0.11.0';
+export const VERSION = '0.12.0';
 
 const USAGE = `airtight ${VERSION} — deterministic security rule engine
 
@@ -50,7 +51,8 @@ const USAGE = `airtight ${VERSION} — deterministic security rule engine
   airtight map [paths...]           map HTTP entry points and nearby sinks
   airtight correlate [paths...]     correlate IaC exposure with application sinks
   airtight mcp                      start Model Context Protocol (MCP) stdio server
-  airtight findings <sub>           sync | list | accept | overdue
+  airtight findings <sub>           sync | list | accept | overdue | export
+  airtight verify-report [file]     verify file:line citations in a review report
   airtight controls <sub>           verify | coverage | export
   airtight guard <tool> [args...]   evaluate agent tool call safety in real time
   airtight shield [paths...]        scan context & documentation for prompt poisoning
@@ -68,6 +70,8 @@ Options
   --compact, --agent     token-optimized 1-line-per-finding output for AI agents
   --staged               restrict diff scan to staged git index changes
   --ref <git-ref>        diff against a specific git ref (for airtight diff)
+  --base <branch>        three-dot PR merge-base diff (<base>...HEAD)
+  --verify-tests <cmd>   run test command after fix and roll back on failure
   --stack <framework>    target framework for airtight guide (e.g. express, nextjs, fastapi)
   --dry-run              preview unified diffs without modifying files
   --rule <id>            restrict fix to a specific rule
@@ -128,7 +132,7 @@ function loadRules(env) {
 const FLAGS_WITH_VALUES = new Set([
   '--tier', '--pack', '--status', '--framework', '--reason', '--approver',
   '--expires', '--fingerprint', '--baseline', '--since', '--format', '--rule',
-  '--ref', '--stack',
+  '--ref', '--base', '--stack', '--verify-tests',
 ]);
 
 function getChangedFilesSince(root, ref) {
@@ -325,8 +329,8 @@ function cmdDetect(argv, io, env) {
 function cmdDiff(argv, io, env) {
   const opts = parseArgs(argv);
   const format = opts.format || (opts.json ? 'json' : opts.compact ? 'compact' : 'text');
-  if (format !== 'text' && format !== 'json' && format !== 'compact') {
-    throw new Error(`unknown output format: "${format}" (expected: text, json, compact)`);
+  if (format !== 'text' && format !== 'json' && format !== 'compact' && format !== 'pr-comments') {
+    throw new Error(`unknown output format: "${format}" (expected: text, json, compact, pr-comments)`);
   }
   const root = process.cwd();
   let rules = loadRules(env);
@@ -346,6 +350,7 @@ function cmdDiff(argv, io, env) {
     root,
     staged: Boolean(opts.flags.staged),
     ref: opts.flags.ref || null,
+    base: opts.flags.base || null,
     paths: opts.paths,
     rules,
     config,
@@ -362,6 +367,9 @@ function cmdDiff(argv, io, env) {
       findings: res.findings,
     });
     io.out(JSON.stringify(payload, null, 2));
+  } else if (format === 'pr-comments') {
+    const comments = renderPrComments({ findings: res.findings, vault: res.vault });
+    io.out(JSON.stringify(comments, null, 2));
   } else if (format === 'compact') {
     io.out(renderCompact({
       findings: res.findings,
@@ -499,8 +507,16 @@ function cmdFindings(argv, io, env) {
       return late.length ? 2 : 0;
     }
 
+    case 'export': {
+      const format = opts.format || 'json';
+      const status = opts.flags.status || 'active';
+      const out = store.exportFindings(store.load(root), { format, status });
+      io.out(out);
+      return 0;
+    }
+
     default:
-      io.err('usage: airtight findings <sync|list|accept|overdue>');
+      io.err('usage: airtight findings <sync|list|accept|overdue|export>');
       return 1;
   }
 }
@@ -719,13 +735,20 @@ function cmdFix(argv, io, env) {
   const paths = opts.paths.length ? opts.paths : ['.'];
   const dryRun = Boolean(opts.flags['dry-run']);
   const ruleFilter = opts.flags.rule || null;
+  const verifyTestsCmd = opts.flags['verify-tests'] || null;
   const rules = loadRules(env);
 
-  const result = applyFixes(paths, { root, dryRun, ruleFilter, rules });
+  const result = applyFixes(paths, { root, dryRun, ruleFilter, rules, verifyTestsCmd });
 
   if (opts.json) {
     io.out(JSON.stringify(result, null, 2));
-    return 0;
+    return result.rolledBack ? 1 : 0;
+  }
+
+  if (result.rolledBack) {
+    io.err(`airtight fix: test verification failed (${verifyTestsCmd}); rolled back ${result.diffs.length} file(s).`);
+    if (result.testVerification?.error) io.err(result.testVerification.error);
+    return 1;
   }
 
   if (result.filesCount === 0) {
@@ -742,9 +765,30 @@ function cmdFix(argv, io, env) {
   if (dryRun) {
     io.out('\n[dry-run] No files were modified. Re-run without --dry-run to apply these fixes.');
   } else {
-    io.out(`\n[ok] Successfully applied fixes.${result.storeUpdated ? ' Updated .airtight/findings.ndjson.' : ''}`);
+    const verifiedMsg = result.testVerification?.passed ? ' Tests verified.' : '';
+    io.out(`\n[ok] Successfully applied fixes.${verifiedMsg}${result.storeUpdated ? ' Updated .airtight/findings.ndjson.' : ''}`);
   }
   return 0;
+}
+
+function cmdVerifyReport(argv, io) {
+  const opts = parseArgs(argv);
+  const root = process.cwd();
+  const filePath = opts.files?.[0] || opts.paths[0] || null;
+  const content = filePath ? readFileSync(resolve(root, filePath), 'utf8') : readStdin();
+  const result = verifyReportCitations(content, { root });
+
+  if (opts.json) {
+    io.out(JSON.stringify(result, null, 2));
+  } else if (result.invalidCount === 0) {
+    io.out(`airtight verify-report: ${result.validCount}/${result.totalCitations} citation(s) verified.`);
+  } else {
+    io.err(`airtight verify-report: ${result.invalidCount} invalid citation(s) out of ${result.totalCitations}:`);
+    for (const inv of result.invalid) {
+      io.err(`  - ${inv.citation}: ${inv.reason}`);
+    }
+  }
+  return result.invalidCount > 0 ? 2 : 0;
 }
 
 function cmdGuard(argv, io, env) {
@@ -872,6 +916,7 @@ export function run(argv, io = defaultIo(), env = process.env) {
       case 'dashboard':
       case 'ui': return cmdDashboard(rest, io, env);
       case 'findings': return cmdFindings(rest, io, env);
+      case 'verify-report': return cmdVerifyReport(rest, io);
       case 'context': return cmdContext(rest, io, env);
       case 'sbom': return cmdSbom(rest, io, env);
       case 'hook': return runHook(io, env, readStdin());

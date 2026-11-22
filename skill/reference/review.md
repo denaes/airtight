@@ -30,7 +30,9 @@ Spawn both, then wait for both.
 
 **Then verify.** Every finding from A that claims exploitability goes to `airtight-verifier` before it enters the report. Findings from B that are `confirmed` skip verification; findings from B that are `tentative` go through it too.
 
-**Coverage checkpoint.** Before synthesis, audit coverage: did the review evaluate authentication, object-level authorization (IDOR/tenancy), input sanitization, and the specific trust boundaries declared in THREATS.md? Cross-check against the relevant framework card in [frameworks/](frameworks/) and class checklists in [classes/](classes/). Explicitly note evaluated boundaries in the report.
+**Coverage checkpoint & ledger.** Before synthesis, audit the reviewer's Coverage Ledger: did the review evaluate authentication, object-level authorization (IDOR/tenancy), input sanitization, and the specific trust boundaries declared in THREATS.md? For large targets, verify every bounded unit is accounted for (`covered`, `partial`, or `skipped`) and explicitly note evaluated vs. skipped boundaries in the report. Cross-check against the relevant framework card in [frameworks/](frameworks/) and class checklists in [classes/](classes/).
+
+**Post-synthesis citation check.** Before presenting the final report, run `airtight verify-report` (piping the draft report via stdin) to deterministically confirm every cited `file:line` exists and is within bounds. Remove or correct any invalid citation before delivery.
 
 ### Synthesis
 

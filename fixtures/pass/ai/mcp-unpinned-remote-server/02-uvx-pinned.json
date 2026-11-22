@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "git": {
+      "command": "uvx",
+      "args": ["--yes", "mcp-server-git==2025.1.14"]
+    }
+  }
+}

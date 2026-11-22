@@ -1,0 +1,1 @@
+Load config.example.json to see the required environment variable names (no values).
