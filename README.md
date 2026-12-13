@@ -3,7 +3,7 @@
 Security guidance for AI coding agents. One skill, deterministic rule packs, and
 an edit hook that catches the mechanical failures at the edit site.
 
-> **Status:** v0.13.0, installable from npm across 18 harnesses. Engine with 254
+> **Status:** v0.13.1, installable from npm across 18 harnesses. Engine with 254
 > rules, findings store, control register, 18 commands, edit hook, installer,
 > docs, and a demo. Benchmarked against 14 real repositories; see
 > [docs/benchmark.md](docs/benchmark.md) for what that
@@ -241,12 +241,83 @@ test plants known secrets and greps every output path for them.
 Findings keep a short non-reversible fingerprint of the value, so the same
 credential in three files is three edits to make but one key to rotate.
 
+## Dependency watch (`airtight watch`)
+
+`airtight watch` checks a repository (or a declared stack) for known CVEs
+(via OSV, EPSS, and CISA KEV) and runtime/service end-of-life status (via
+endoflife.date), then ranks what to update first and tracks what changed since
+the last run in `.airtight/watch-state.json`. See [docs/watch.md](docs/watch.md)
+for the full reference.
+
+```bash
+airtight watch .                                  # markdown report on stdout
+airtight watch . --format text                    # short summary for terminal or chat
+airtight watch . --format json                    # machine-readable (airtight.watch/1)
+airtight watch ../api ../web --out report.md      # multiple paths, write to file
+airtight watch --component npm:lodash@4.17.15     # check a component without a repo
+airtight watch --sbom sbom.json                   # check a CycloneDX SBOM
+airtight watch . --fail-on new                    # exit 2 only on new or worsened items
+```
+
+`--fail-on` accepts `none`, `any` (default), `new`, `overdue`, `kev`, `critical`,
+`high`, `medium`, or `low`. Use `--offline` to answer from the local advisory
+cache, or `--no-state` for a one-off run without reading or writing state.
+
+### Adding `airtight` to your shell (zsh, bash, fish)
+
+Install globally so `airtight` is directly on your `PATH`:
+
+```bash
+npm install -g airtight-security
+```
+
+If you prefer not to install globally (or want to run from a local clone), add an
+alias to your shell config:
+
+**zsh** (`~/.zshrc`):
+
+```zsh
+# Via npx
+alias airtight="npx --yes airtight-security"
+
+# Or from a local clone
+# alias airtight="node /path/to/airtight/cli/bin/airtight.js"
+
+# Optional shortcut for watching the current repo
+alias aw="airtight watch ."
+```
+
+Then reload with `source ~/.zshrc`.
+
+**bash** (`~/.bashrc` or `~/.bash_profile`):
+
+```bash
+alias airtight="npx --yes airtight-security"
+alias aw="airtight watch ."
+```
+
+Then reload with `source ~/.bashrc`.
+
+**fish** (`~/.config/fish/config.fish`):
+
+```fish
+alias airtight "npx --yes airtight-security"
+alias aw "airtight watch ."
+```
+
+If `npm install -g` succeeds but `airtight` is not found, add npm's global bin
+directory to your `PATH` (for example in `~/.zshrc`):
+
+```zsh
+export PATH="$(npm prefix -g)/bin:$PATH"
+```
+
 ## GitHub Actions & CI
 
 Scan pull requests and push findings to GitHub Code Scanning via the composite action:
 
 ```yaml
-- uses: denaes/airtight@v0.13.0
+- uses: denaes/airtight@v0.13.1
   with:
     paths: '.'
     format: 'sarif'

@@ -41,7 +41,7 @@ import { runWatch, shouldFail, FAIL_ON, DEFAULT_STATE_PATH } from './watch.mjs';
 import { renderWatchMarkdown, renderWatchJson, renderWatchText } from './watch-render.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERSION = '0.13.0';
+export const VERSION = '0.13.1';
 
 const USAGE = `airtight ${VERSION} — deterministic security rule engine
 

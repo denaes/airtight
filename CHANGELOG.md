@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-13
+
+### Documentation
+- Added `airtight watch` usage and shell setup instructions (`zsh`, `bash`, `fish`) to `README.md`.
+
 ## [0.13.0] - 2026-12-13
 
 ### Added
