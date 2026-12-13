@@ -8,8 +8,9 @@
 import { makeFinding } from '../findings.mjs';
 import { fingerprint } from '../redact.mjs';
 import * as entropy from '../../custom/entropy.mjs';
+import * as wildcardDeps from '../../custom/wildcard-deps.mjs';
 
-const ANALYZERS = { entropy };
+const ANALYZERS = { entropy, 'wildcard-deps': wildcardDeps };
 
 export const ANALYZER_NAMES = Object.keys(ANALYZERS);
 

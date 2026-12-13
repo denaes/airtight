@@ -4,8 +4,9 @@ Review dependency and advisory risk, and be honest about what "vulnerable" means
 
 1. `airtight detect --json --pack dep .` for manifest/lockfile hygiene and deterministic OSV advisory lookup.
 2. `airtight sbom .` to generate a CycloneDX 1.5 Software Bill of Materials (SBOM) across npm, PyPI, crates.io, and Go dependencies.
-3. Advisory data queries OSV with local disk caching and fails open when offline. When unavailable, hygiene is reported. Never present a hygiene-only run as a clean CVE check.
-4. Read the lockfile to distinguish direct from transitive. A transitive advisory you cannot upgrade directly is a different task from a direct one you can.
+3. Advisory data queries OSV with local disk caching and fails open when offline. Every run prints an `advisories:` coverage line; when it says INCOMPLETE or NOT CHECKED, only hygiene was checked. Never present a hygiene-only run as a clean CVE check. `--require-advisories` turns that into exit 1.
+4. For a recurring check, or one with a ranked "update first" list and a delta since the last run, use `airtight watch .` (see docs/watch.md). Its JSON output already carries the action items.
+5. Read the lockfile to distinguish direct from transitive. A transitive advisory you cannot upgrade directly is a different task from a direct one you can.
 
 ## Reachability is the whole question
 

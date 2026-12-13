@@ -21,6 +21,8 @@ DISTRIBUTION_CHANNELS.md
 .airtight/hook.cache.json
 .airtight/*.log
 .airtight/audit.ndjson
+# Advisory and exploit-signal caches: refetchable, and large.
+.airtight/cache/
 
 # Dependencies and build output.
 node_modules/

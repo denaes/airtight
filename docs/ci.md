@@ -46,6 +46,15 @@ jobs:
         run: .claude/skills/airtight/scripts/airtight controls verify
 ```
 
+## Scheduled dependency watch
+
+Advisories are published against lockfiles that did not change, so a gate that
+runs only on pull requests cannot catch them. `airtight watch` is built to run
+on a schedule and writes its own report; see [watch.md](watch.md) for the
+workflow, the cron form and the exit codes. It also fails closed on request:
+`--require-advisories` exits `1` when the advisory lookup could not complete,
+and `detect` accepts the same flag.
+
 ## What to fail on, and what not to
 
 Failing on every finding trains people to add waivers, and a waiver added to

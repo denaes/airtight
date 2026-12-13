@@ -386,3 +386,18 @@ test('cli fix supports --dry-run and --json', () => {
 
 
 
+
+test('the npm wrapper forwards `watch` to the engine and lists it in --help', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'airtight-watch-cli-'));
+  try {
+    assert.match(run([CLI, '--help']).out, /npx airtight watch \[paths\]/);
+    // Offline and with no cache: nothing can be checked, and it must say so
+    // rather than print a clean result (and it must not touch the network).
+    const r = run([CLI, 'watch', '--component', 'npm:left-pad@1.0.0', '--offline', '--no-state', '--no-enrich', '--fail-on', 'none', '--format', 'text'], { cwd: dir });
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /unknown (option|command)/);
+    assert.match(r.out, /INCOMPLETE|NOT CHECKED|not checked/i);
+    const gate = run([CLI, 'watch', '--component', 'npm:left-pad@1.0.0', '--offline', '--no-state', '--no-enrich', '--require-advisories'], { cwd: dir });
+    assert.equal(gate.code, 1, gate.out);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

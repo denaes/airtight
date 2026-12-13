@@ -8,11 +8,11 @@
 //   Go:        go.sum
 //   Python:    requirements.txt, poetry.lock (TOML)
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, parseAllDocuments } from 'yaml';
 
-const SKIP_DIRS = new Set([
+export const SKIP_DIRS = new Set([
   '.git', 'node_modules', 'dist', 'build', 'out', '.next', '.nuxt', '.cache',
   'coverage', 'vendor', 'target', '.venv', 'venv', '__pycache__', '.tox',
   '.terraform', '.gradle', '.idea', '.airtight',
@@ -54,6 +54,84 @@ export function detectLockfiles(root) {
   }
   walk(resolve(root));
   return found;
+}
+
+/**
+ * Lockfiles under the given paths (directories are walked, a lockfile path is
+ * taken as is). Scan targets, not the cwd: `detect some/dir` must report on
+ * some/dir.
+ */
+export function detectLockfilesIn(paths, root = process.cwd()) {
+  const found = new Set();
+  for (const p of paths) {
+    const abs = resolve(root, p);
+    let st;
+    try { st = statSync(abs); } catch { continue; }
+    if (st.isDirectory()) {
+      for (const f of detectLockfiles(abs)) found.add(f);
+    } else if (st.isFile() && (LOCKFILE_FILENAMES.has(basename(abs)) || isRequirementsName(basename(abs)))) {
+      found.add(abs);
+    }
+  }
+  return [...found];
+}
+
+// Manifests and lockfiles of ecosystems this engine cannot read yet. They are
+// reported so a report can say "not covered" instead of looking clean.
+const UNSUPPORTED = new Map([
+  ['Gemfile.lock', 'Ruby (RubyGems)'],
+  ['composer.lock', 'PHP (Composer)'],
+  ['pom.xml', 'Java (Maven)'],
+  ['build.gradle', 'Java/Kotlin (Gradle)'],
+  ['build.gradle.kts', 'Java/Kotlin (Gradle)'],
+  ['gradle.lockfile', 'Java/Kotlin (Gradle)'],
+  ['packages.lock.json', '.NET (NuGet)'],
+  ['Pipfile.lock', 'Python (Pipenv)'],
+  ['uv.lock', 'Python (uv)'],
+  ['bun.lock', 'JavaScript (Bun)'],
+  ['bun.lockb', 'JavaScript (Bun)'],
+  ['mix.lock', 'Elixir (Hex)'],
+  ['pubspec.lock', 'Dart (pub)'],
+  ['Podfile.lock', 'Swift/Obj-C (CocoaPods)'],
+  ['Package.resolved', 'Swift (SwiftPM)'],
+]);
+
+/**
+ * Manifests under the given directories that airtight does not parse, as
+ * [{ file, ecosystem }]. Also flags a package.json with no lockfile beside it:
+ * nothing is pinned there, so nothing can be checked.
+ */
+export function detectUncovered(paths, root = process.cwd()) {
+  const out = [];
+  const seen = new Set();
+  function walk(dir, locked) {
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    const names = new Set(entries.filter((e) => e.isFile()).map((e) => e.name));
+    // A workspace member has no lockfile of its own; the root's covers it.
+    const here = locked || ['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb'].some((n) => names.has(n));
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) walk(join(dir, entry.name), here);
+      } else if (entry.isFile()) {
+        const eco = UNSUPPORTED.get(entry.name);
+        const file = join(dir, entry.name);
+        if (eco && !seen.has(file)) { seen.add(file); out.push({ file, ecosystem: eco, reason: 'unsupported' }); }
+      }
+    }
+    if (names.has('package.json') && !here) {
+      out.push({ file: join(dir, 'package.json'), ecosystem: 'JavaScript (npm)', reason: 'no-lockfile' });
+    }
+  }
+  for (const p of paths) {
+    const abs = resolve(root, p);
+    try { if (statSync(abs).isDirectory()) walk(abs, false); } catch { /* ignore */ }
+  }
+  return out;
+}
+
+function isRequirementsName(n) {
+  return n === 'requirements.txt' || (n.startsWith('requirements-') && n.endsWith('.txt'));
 }
 
 function parsePackageLock(content, filePath) {
@@ -170,8 +248,15 @@ function parseYarnLock(content, filePath) {
 
 function parsePnpmLock(content, filePath) {
   try {
-    const data = parseYaml(content);
-    if (!data || typeof data !== 'object') return { dependencies: [] };
+    // pnpm 10+ can write two YAML documents into one file (a config-dependency
+    // lockfile, then the project lockfile). A single-document parse throws on
+    // that and the file reads as empty, so merge every document.
+    const docs = parseAllDocuments(content).map((d) => d.toJS()).filter((d) => d && typeof d === 'object');
+    if (docs.length === 0) return { dependencies: [] };
+    const data = {
+      ...docs[docs.length - 1],
+      packages: Object.assign({}, ...docs.map((d) => d.packages || {})),
+    };
 
     const dependencies = [];
     const seen = new Set();

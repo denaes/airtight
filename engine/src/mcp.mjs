@@ -17,8 +17,8 @@ import { renderText, renderJson, renderCompact } from './render.mjs';
 import { generateAttackSurfaceMap } from './map.mjs';
 import { correlateAttackSurface } from './correlate.mjs';
 import { generateCycloneDx } from './sbom.mjs';
-import { detectLockfiles, parseLockfile } from './lockfile.mjs';
-import { queryOsv } from './osv.mjs';
+import { detectLockfilesIn, parseLockfile } from './lockfile.mjs';
+import { lookupAdvisories } from './osv.mjs';
 import * as store from './store.mjs';
 import { loadControls, verifyControls, frameworkCoverage, frameworksIn } from './controls.mjs';
 import { calculateCvss31, parseCvssVector } from './cvss.mjs';
@@ -31,7 +31,7 @@ import { buildSecurityGuide, renderGuideText, renderGuideCompact } from './guide
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SERVER_NAME = 'airtight';
-export const SERVER_VERSION = '0.12.0';
+export const SERVER_VERSION = '0.13.0';
 export const PROTOCOL_VERSION = '2024-11-05';
 
 function loadRulesBundle(env = process.env) {
@@ -388,7 +388,7 @@ export async function handleToolCall(name, args = {}, { root = process.cwd(), en
 
       if (args.tier !== 'immediate' && (!args.packs?.length || args.packs.includes('dep'))) {
         try {
-          const lockfiles = detectLockfiles(root);
+          const lockfiles = detectLockfilesIn(paths, root);
           const allDeps = [];
           for (const lf of lockfiles) {
             try {
@@ -398,10 +398,11 @@ export async function handleToolCall(name, args = {}, { root = process.cwd(), en
             } catch {}
           }
           if (allDeps.length > 0) {
-            const advisories = queryOsv(allDeps, {
+            const { advisories, coverage } = await lookupAdvisories(allDeps, {
               cacheDir: join(root, '.airtight', 'cache', 'osv.json'),
               offline: false,
             });
+            scanned.meta = { ...scanned.meta, advisories: coverage };
             for (const adv of advisories) {
               if (!isSuppressed || !isSuppressed(adv)) findings.push(adv);
             }

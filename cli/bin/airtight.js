@@ -168,7 +168,7 @@ function parse(argv) {
 
 const ENGINE_VERBS = new Set([
   'detect', 'diff', 'guide', 'rules', 'fix', 'map', 'correlate', 'mcp', 'findings', 'controls', 'context',
-  'hook', 'hooks', 'engine-probe', 'sbom', 'guard', 'shield', 'dashboard', 'ui', 'lsp',
+  'hook', 'hooks', 'engine-probe', 'sbom', 'guard', 'shield', 'dashboard', 'ui', 'lsp', 'watch',
 ]);
 
 function findEngine() {
@@ -222,6 +222,7 @@ Analysis and posture
   npx airtight correlate [paths] correlate IaC exposure with application sinks
   npx airtight mcp              start Model Context Protocol (MCP) stdio server
   npx airtight sbom [paths]     generate CycloneDX 1.5 SBOM from lockfiles
+  npx airtight watch [paths]    ranked CVE and end-of-life report with action items and delta
   npx airtight findings <sub>   sync | list | accept | overdue
   npx airtight controls <sub>   verify | coverage | export
   npx airtight guard <tool>     evaluate agent tool call safety in real time
