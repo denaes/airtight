@@ -34,8 +34,8 @@
   cwe: CWE-1104
   owasp: A06:2021
   files: ['**/package.json']
-  match:
-    regex: '"[^"]+"\s*:\s*"(\*|latest|x|>=\s*0\.0\.0)"'
+  parse: js
+  script: wildcard-deps
   message: Dependency version is a wildcard
   why: >-
     Any publish by the maintainer, or by anyone who compromises their account,

@@ -10,7 +10,7 @@
 // the engine stays testable in-process.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync, statSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync, readdirSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compileAll, immediateTier } from './rules.mjs';
@@ -23,8 +23,8 @@ import { generateAttackSurfaceMap } from './map.mjs';
 import { correlateAttackSurface } from './correlate.mjs';
 import { applyFixes, FIXERS } from './fix.mjs';
 import { runMcpServer } from './mcp.mjs';
-import { detectLockfiles, parseLockfile } from './lockfile.mjs';
-import { queryOsv } from './osv.mjs';
+import { detectLockfilesIn, parseLockfile } from './lockfile.mjs';
+import { lookupAdvisories, DEFAULT_TIMEOUT_MS } from './osv.mjs';
 import * as store from './store.mjs';
 import { buildContext } from './context.mjs';
 import { runHook, readStdin } from './hook.mjs';
@@ -37,13 +37,16 @@ import { compileDashboardData, renderTerminalDashboard } from './dashboard.mjs';
 import { scanDiff, renderPrComments } from './diff.mjs';
 import { buildSecurityGuide, renderGuideText, renderGuideCompact } from './guide.mjs';
 import { verifyReportCitations } from './verify-report.mjs';
+import { runWatch, shouldFail, FAIL_ON, DEFAULT_STATE_PATH } from './watch.mjs';
+import { renderWatchMarkdown, renderWatchJson, renderWatchText } from './watch-render.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERSION = '0.12.0';
+export const VERSION = '0.13.0';
 
 const USAGE = `airtight ${VERSION} — deterministic security rule engine
 
   airtight detect [paths...]        scan for security findings (default: .)
+  airtight watch [paths...]         dependency advisories, ranked, with action items and delta
   airtight diff [paths...]          scan only uncommitted/staged git diff hunks
   airtight guide [topic...]         pre-edit security invariants for a task/stack
   airtight rules                    list loaded rules
@@ -83,6 +86,19 @@ Options
   --baseline <path>      report only findings not present in baseline file
   --since <git-ref>      limit scan to files modified since git-ref
   --no-config            ignore .airtight/config.json suppressions
+  --offline              no network: answer from the advisory cache, and say so
+  --require-advisories   exit 1 if advisories could not be fully checked
+  --osv-timeout <ms>     per-request timeout for advisory lookups (default 15000)
+  --component <e:n@v>    (watch) a component to check, e.g. npm:lodash@4.17.15 (repeatable)
+  --sbom <file>          (watch) CycloneDX SBOM to check (repeatable)
+  --exposure <kind>      (watch) internet-facing | internal | unknown. Overrides the per-repo
+                         exposure otherwise derived from infrastructure files
+  --state <file>         (watch) previous-run state (default .airtight/watch-state.json)
+  --no-state             (watch) do not read or write state
+  --no-components        (watch) skip the runtime/image/Terraform end-of-life checks
+  --fail-on <policy>     (watch) none|any|new|overdue|kev|critical|high|medium|low
+  --out <file>           (watch) write the report to a file
+  --max-age <hours>      (watch) reuse cached advisory data younger than this (default 6)
   --status <status>      filter findings by status
   --framework <name>     project controls onto one compliance framework
   --reason <text>        required when waiving a finding
@@ -132,7 +148,8 @@ function loadRules(env) {
 const FLAGS_WITH_VALUES = new Set([
   '--tier', '--pack', '--status', '--framework', '--reason', '--approver',
   '--expires', '--fingerprint', '--baseline', '--since', '--format', '--rule',
-  '--ref', '--base', '--stack', '--verify-tests',
+  '--ref', '--base', '--stack', '--verify-tests', '--osv-timeout',
+  '--exposure', '--out', '--state', '--fail-on', '--max-age',
 ]);
 
 function getChangedFilesSince(root, ref) {
@@ -153,6 +170,8 @@ function getChangedFilesSince(root, ref) {
         .map((l) => l.trim())
         .filter(Boolean)
         .map((p) => resolve(root, p))
+        // Tool state is never scan input; directory walks skip it, so this must too.
+        .filter((p) => !p.startsWith(join(root, '.airtight') + '/'))
         .filter((p) => {
           try { return statSync(p).isFile(); } catch { return false; }
         })
@@ -183,6 +202,13 @@ function parseArgs(argv) {
     else if (a === '--count-by-pack') opts.flags['count-by-pack'] = true;
     else if (a === '--with-exposure') opts.flags['with-exposure'] = true;
     else if (a === '--correlate') opts.flags['correlate'] = true;
+    else if (a === '--offline') opts.flags.offline = true;
+    else if (a === '--no-state') opts.flags['no-state'] = true;
+    else if (a === '--no-enrich') opts.flags['no-enrich'] = true;
+    else if (a === '--no-components') opts.flags['no-components'] = true;
+    else if (a === '--component') (opts.components ??= []).push(argv[++i]);
+    else if (a === '--sbom') (opts.sboms ??= []).push(argv[++i]);
+    else if (a === '--require-advisories') opts.flags['require-advisories'] = true;
     else if (a === '--file') (opts.files ??= []).push(argv[++i]);
     else if (a === '--tier') opts.tier = argv[++i];
     else if (FLAGS_WITH_VALUES.has(a)) opts.flags[a.slice(2)] = argv[++i];
@@ -193,7 +219,7 @@ function parseArgs(argv) {
 }
 
 /** One scan, shared by detect, findings sync, and controls verify. */
-function runScan(opts, env, { defaultPaths = ['.'] } = {}) {
+async function runScan(opts, env, { defaultPaths = ['.'] } = {}) {
   const root = process.cwd();
   let rules = loadRules(env);
 
@@ -231,32 +257,53 @@ function runScan(opts, env, { defaultPaths = ['.'] } = {}) {
   const scanned = scanFiles({ root, files, rules, config, isSuppressed });
   let findings = scanned.findings;
 
+  let advisoryCoverage = null;
   if (opts.tier !== 'immediate' && (!opts.packs.length || opts.packs.includes('dep'))) {
-    try {
-      const lockfiles = detectLockfiles(root);
-      const allDeps = [];
-      for (const lf of lockfiles) {
-        try {
-          const content = readFileSync(lf, 'utf8');
-          const parsed = parseLockfile(lf, content);
-          if (parsed?.dependencies?.length) {
-            allDeps.push(...parsed.dependencies);
-          }
-        } catch {}
-      }
-      if (allDeps.length > 0) {
-        const advisories = queryOsv(allDeps, {
+    // --since means "what changed": only lockfiles in the changed set count.
+    const lockfiles = opts.flags.since
+      ? detectLockfilesIn(files, root)
+      : detectLockfilesIn(opts.paths.length ? opts.paths : defaultPaths, root);
+    const allDeps = [];
+    for (const lf of lockfiles) {
+      try {
+        const content = readFileSync(lf, 'utf8');
+        const parsed = parseLockfile(lf, content);
+        if (parsed?.dependencies?.length) {
+          allDeps.push(...parsed.dependencies);
+        }
+      } catch {}
+    }
+    if (lockfiles.length > 0 && allDeps.length === 0) {
+      advisoryCoverage = {
+        source: 'osv', total: 0, checked: 0, fresh: 0, stale: 0, unchecked: 0, detailsMissing: 0,
+        offline: false, complete: false, oldestFetchedAt: null, lockfiles: lockfiles.length,
+        errors: ['lockfile(s) found but no packages could be read from them'],
+      };
+    }
+    if (allDeps.length > 0) {
+      try {
+        const timeoutMs = Number(opts.flags['osv-timeout']) || DEFAULT_TIMEOUT_MS;
+        const { advisories, coverage } = await lookupAdvisories(allDeps, {
           cacheDir: join(root, '.airtight', 'cache', 'osv.json'),
-          offline: false,
+          offline: Boolean(opts.flags.offline || env.AIRTIGHT_OFFLINE),
+          timeoutMs,
         });
+        advisoryCoverage = { ...coverage, lockfiles: lockfiles.length };
         for (const adv of advisories) {
           if (!isSuppressed || !isSuppressed(adv)) {
             findings.push(adv);
           }
         }
+      } catch (err) {
+        // The lookup itself is fail-open, but a failure must still be visible:
+        // a swallowed error reads as "no advisories", which is a false all-clear.
+        advisoryCoverage = {
+          source: 'osv', total: new Set(allDeps.map((d) => `${d.ecosystem}:${d.name}@${d.version}`)).size,
+          checked: 0, fresh: 0, stale: 0, unchecked: allDeps.length, detailsMissing: 0,
+          offline: false, complete: false, oldestFetchedAt: null,
+          errors: [String(err?.message || err)], lockfiles: lockfiles.length,
+        };
       }
-    } catch {
-      // OSV fail-open guarantee
     }
   }
 
@@ -303,17 +350,18 @@ function runScan(opts, env, { defaultPaths = ['.'] } = {}) {
       filesScanned: files.length - scanned.skipped.length,
       rulesApplied: rules.length,
       ...(baselineIgnored > 0 ? { baselineIgnored } : {}),
+      ...(advisoryCoverage ? { advisories: advisoryCoverage } : {}),
     },
   };
 }
 
-function cmdDetect(argv, io, env) {
+async function cmdDetect(argv, io, env) {
   const opts = parseArgs(argv);
   const format = opts.format || (opts.json ? 'json' : opts.compact ? 'compact' : 'text');
   if (format !== 'text' && format !== 'json' && format !== 'sarif' && format !== 'compact') {
     throw new Error(`unknown output format: "${format}" (expected: text, json, sarif, compact)`);
   }
-  const { findings, vault, meta, rules } = runScan(opts, env);
+  const { findings, vault, meta, rules } = await runScan(opts, env);
   if (format === 'sarif') {
     io.out(renderSarif({ findings, vault, meta, rules, version: VERSION }));
   } else if (format === 'json') {
@@ -323,7 +371,68 @@ function cmdDetect(argv, io, env) {
   } else {
     io.out(renderText({ findings, vault, meta }));
   }
+  // A run that could not check advisories must be able to fail a pipeline that
+  // depends on the answer.
+  if (opts.flags['require-advisories'] && meta.advisories && !meta.advisories.complete) return 1;
   return findings.length > 0 ? 2 : 0;
+}
+
+/**
+ * airtight watch: dependency advisories for a repo (or a declared stack),
+ * ranked, with action items and a delta against the previous run. Stateless
+ * apart from one JSON file, so cron, CI or an agent can schedule it.
+ */
+async function cmdWatch(argv, io, env) {
+  const opts = parseArgs(argv);
+  const root = process.cwd();
+  const format = opts.format || 'markdown';
+  if (!['markdown', 'md', 'json', 'text'].includes(format)) {
+    throw new Error(`unknown watch format: "${format}" (expected: markdown, json, text)`);
+  }
+  const failOn = opts.flags['fail-on'] || 'any';
+  if (!FAIL_ON.includes(failOn)) throw new Error(`unknown --fail-on "${failOn}" (expected: ${FAIL_ON.join(', ')})`);
+  const maxAgeHours = opts.flags['max-age'] !== undefined ? Number(opts.flags['max-age']) : null;
+  if (maxAgeHours !== null && !(maxAgeHours >= 0)) throw new Error('--max-age takes hours, e.g. --max-age 6');
+
+  const config = opts.useConfig ? loadConfig(root) : { detector: {} };
+  const isSuppressed = opts.useConfig ? buildFilter(config) : null;
+
+  const paths = opts.paths.length || opts.components?.length || opts.sboms?.length ? opts.paths : ['.'];
+  const report = await runWatch({
+    root,
+    paths,
+    components: opts.components || [],
+    sboms: opts.sboms || [],
+    exposure: opts.flags.exposure,
+    offline: Boolean(opts.flags.offline || env.AIRTIGHT_OFFLINE),
+    maxAgeMs: maxAgeHours === null ? undefined : maxAgeHours * 3600 * 1000,
+    timeoutMs: Number(opts.flags['osv-timeout']) || undefined,
+    enrich: !opts.flags['no-enrich'],
+    inventory: !opts.flags['no-components'],
+    statePath: opts.flags['no-state'] ? null : (opts.flags.state || DEFAULT_STATE_PATH),
+    writeState: !opts.flags['dry-run'],
+    isSuppressed,
+    cacheDir: join(root, '.airtight', 'cache'),
+  });
+
+  const text = format === 'json' ? renderWatchJson(report)
+    : format === 'text' ? renderWatchText(report)
+      : renderWatchMarkdown(report);
+  if (opts.flags.out) {
+    const dest = resolve(root, opts.flags.out);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, `${text}\n`, 'utf8');
+    // The headline still goes to the terminal: a file nobody opened must not
+    // be the only place an INCOMPLETE verdict appears.
+    io.out(renderWatchText(report));
+    io.out(`report written to ${opts.flags.out}`);
+  } else {
+    io.out(text);
+  }
+
+  const cov = report.coverage;
+  if (opts.flags['require-advisories'] && !(cov.advisories.complete && cov.components.complete && cov.checkedAnything)) return 1;
+  return shouldFail(report, failOn) ? 2 : 0;
 }
 
 function cmdDiff(argv, io, env) {
@@ -437,14 +546,14 @@ const stripCompiled = ({ re, notRe, requireRe, ...rest }) => rest;
 
 // ----------------------------------------------------------------- findings
 
-function cmdFindings(argv, io, env) {
+async function cmdFindings(argv, io, env) {
   const [sub, ...rest] = argv;
   const opts = parseArgs(rest);
   const root = process.cwd();
 
   switch (sub) {
     case 'sync': {
-      const { findings, vault } = runScan(opts, env);
+      const { findings, vault } = await runScan(opts, env);
       const { records, events } = store.reconcile(store.load(root), findings);
       const written = store.save(root, records);
 
@@ -592,7 +701,7 @@ function cmdHooks(argv, io, env) {
 
 // ----------------------------------------------------------------- controls
 
-function cmdControls(argv, io, env) {
+async function cmdControls(argv, io, env) {
   const [sub, ...rest] = argv;
   const opts = parseArgs(rest);
   const root = process.cwd();
@@ -603,7 +712,7 @@ function cmdControls(argv, io, env) {
     return 1;
   }
 
-  const { findings, allRuleIds } = runScan(opts, env);
+  const { findings, allRuleIds } = await runScan(opts, env);
   const results = verifyControls(controls, findings, allRuleIds);
 
   if (sub === 'coverage') {
@@ -891,6 +1000,14 @@ function cmdDashboard(argv, io, env) {
   return 0;
 }
 
+/** Async verbs reject outside run()'s try/catch; keep the same error contract. */
+function guarded(promise, io) {
+  return promise.catch((err) => {
+    io.err(`airtight: ${err.message}`);
+    return 1;
+  });
+}
+
 export function run(argv, io = defaultIo(), env = process.env) {
   const [verb, ...rest] = argv;
   try {
@@ -902,7 +1019,8 @@ export function run(argv, io = defaultIo(), env = process.env) {
       case '--version':
       case '-v': io.out(VERSION); return 0;
       case 'engine-probe': io.out(`airtight-engine ${VERSION}`); return 0;
-      case 'detect': return cmdDetect(rest, io, env);
+      case 'detect': return guarded(cmdDetect(rest, io, env), io);
+      case 'watch': return guarded(cmdWatch(rest, io, env), io);
       case 'diff': return cmdDiff(rest, io, env);
       case 'guide': return cmdGuide(rest, io, env);
       case 'rules': return cmdRules(rest, io, env);
@@ -915,13 +1033,13 @@ export function run(argv, io = defaultIo(), env = process.env) {
       case 'shield': return cmdShield(rest, io, env);
       case 'dashboard':
       case 'ui': return cmdDashboard(rest, io, env);
-      case 'findings': return cmdFindings(rest, io, env);
+      case 'findings': return guarded(cmdFindings(rest, io, env), io);
       case 'verify-report': return cmdVerifyReport(rest, io);
       case 'context': return cmdContext(rest, io, env);
       case 'sbom': return cmdSbom(rest, io, env);
       case 'hook': return runHook(io, env, readStdin());
       case 'hooks': return cmdHooks(rest, io, env);
-      case 'controls': return cmdControls(rest, io, env);
+      case 'controls': return guarded(cmdControls(rest, io, env), io);
       default:
         io.err(`airtight: unknown command "${verb}"\n\n${USAGE}`);
         return 1;

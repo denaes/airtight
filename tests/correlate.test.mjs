@@ -327,7 +327,7 @@ resource "aws_security_group" "internal_sg" {
   }
 });
 
-test('CLI correlate command reports attack paths and returns code 2 on exposure', () => {
+test('CLI correlate command reports attack paths and returns code 2 on exposure', async () => {
   const proj = createTempProject({
     'infra/main.tf': `
 resource "aws_security_group" "web_sg" {
@@ -390,7 +390,7 @@ resource "aws_security_group" "web_sg" {
         out: (s) => { detectOut += s; },
         err: () => {},
       };
-      const detectCode = run(['detect', '.', '--correlate', '--json'], detectIo);
+      const detectCode = await run(['detect', '.', '--correlate', '--json'], detectIo);
       assert.strictEqual(detectCode, 2);
       const detectParsed = JSON.parse(detectOut);
       const criticalFindings = detectParsed.findings.filter((f) => f.severity === 'critical');

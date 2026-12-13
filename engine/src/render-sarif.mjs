@@ -111,6 +111,7 @@ export function renderSarif({ findings = [], vault, meta, rules = [], version = 
           },
         },
         results,
+        ...(meta?.advisories ? { properties: { advisoryCoverage: meta.advisories } } : {}),
       },
     ],
   };

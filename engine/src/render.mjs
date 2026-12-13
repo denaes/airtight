@@ -1,7 +1,20 @@
 // Output rendering. Every path out of the engine funnels through here, and
 // every path scrubs through the vault before returning a string.
 
+import { describeCoverage } from './osv.mjs';
+
 const PRIORITY_ORDER = ['P0', 'P1', 'P2', 'P3'];
+
+/**
+ * The advisory coverage line. Shown whenever advisories were looked up, and
+ * loudly when the lookup was incomplete: a clean-looking report that did not
+ * actually check is the failure this exists to prevent.
+ */
+function coverageLine(meta) {
+  const c = meta?.advisories;
+  if (!c) return null;
+  return `${c.complete ? '' : '!! '}${describeCoverage(c)}`;
+}
 
 export function renderJson({ findings, vault, meta }) {
   const payload = vault.scrubDeep({ version: 1, ...meta, findings });
@@ -11,7 +24,8 @@ export function renderJson({ findings, vault, meta }) {
 export function renderText({ findings, vault, meta }) {
   const baselineNote = meta?.baselineIgnored ? ` (${meta.baselineIgnored} baseline finding(s) ignored)` : '';
   if (findings.length === 0) {
-    return vault.scrub(`airtight: no findings in ${meta.filesScanned} file(s)${baselineNote}.`);
+    const cov = coverageLine(meta);
+    return vault.scrub(`airtight: no findings in ${meta.filesScanned} file(s)${baselineNote}.${cov ? `\n${cov}` : ''}`);
   }
 
   const byFile = new Map();
@@ -40,13 +54,16 @@ export function renderText({ findings, vault, meta }) {
     out.push('');
   }
 
+  const covText = coverageLine(meta);
+  if (covText) out.push(covText);
   return vault.scrub(out.join('\n').trimEnd());
 }
 
 export function renderCompact({ findings, vault, meta, fixableRules = null }) {
   const baselineNote = meta?.baselineIgnored ? ` (${meta.baselineIgnored} baselined)` : '';
   if (findings.length === 0) {
-    return vault.scrub(`OK 0 findings (${meta?.filesScanned ?? 0} files)${baselineNote}`);
+    const cov0 = coverageLine(meta);
+    return vault.scrub(`OK 0 findings (${meta?.filesScanned ?? 0} files)${baselineNote}${cov0 ? `\n${cov0}` : ''}`);
   }
 
   const byFile = new Set(findings.map((f) => f.file));
@@ -62,6 +79,8 @@ export function renderCompact({ findings, vault, meta, fixableRules = null }) {
     out.push(`[${f.priority}/${f.severity.toUpperCase()}] ${f.file}:${f.line} ${f.rule}${cwe}${taint}${fixable} — ${f.fix}`);
   }
 
+  const covCompact = coverageLine(meta);
+  if (covCompact) out.push(covCompact);
   return vault.scrub(out.join('\n'));
 }
 

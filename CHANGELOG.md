@@ -5,6 +5,30 @@ All notable changes to Airtight are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.13.0] - 2026-12-13
+
+### Added
+- **`airtight watch`**: dependency CVE monitoring for a repo or a declared stack (`--component`, `--sbom`). Produces a ranked, de-duplicated list of action items (target version, command, why it ranks where it does), a delta against the previous run (new, worsened, resolved), and an explicit coverage section. Ranking uses severity, EPSS, CISA KEV, declared exposure and dev/prod scope, with SLA clocks. Scheduling and delivery are left to the caller (cron, CI, an agent); `--fail-on` and `--require-advisories` set the exit code. See `docs/watch.md`.
+- **Runtime, image and managed-service lifecycle in `watch`**: reads Terraform (EKS, RDS/Aurora, OpenSearch/Elasticsearch, Lambda runtimes, with `var.x` resolved from defaults and `.tfvars`), Dockerfiles, compose/Kubernetes `image:` and runtime pin files, and reports end of life, paid extended support, approaching end of life and patch lag from endoflife.date. Lifecycle data only, not CVE matching; unresolved items are listed. `--no-components` opts out.
+- `watch` reads **SST and Pulumi TypeScript infrastructure** (Aurora/RDS, ElastiCache, OpenSearch, EKS, Lambda runtimes, image constants), `mise.toml` tool pins, **AWS Lambda** runtimes (Terraform, SST, SAM/CloudFormation, Lambda base images) and **Apache Airflow** (images and the `apache-airflow` package), plus support status for Django, NestJS, Ember, React and Angular. Infrastructure with no version written down is reported as not pinned.
+- `watch` derives **internet exposure per target** from infrastructure files (SST/Pulumi public load balancers, static sites, routers and open ingress; Terraform load balancers, function URLs, CloudFront, API Gateway and security groups; Kubernetes and CloudFormation ingress), shows the file and line as evidence, lets `.airtight/assets.json` declare `internal`, and reports a target turning internet-facing as `worsened`. No evidence is `unknown`, never `internal`. `--exposure` still overrides.
+- `detect --offline`, `--require-advisories`, `--osv-timeout`; advisory coverage is printed on every run and included in JSON (`advisories`) and SARIF (`properties.advisoryCoverage`).
+
+### Fixed
+- **Dependency advisories were never reported.** `detect` called the async OSV lookup without `await`, and the resulting TypeError was swallowed by the fail-open handler, so no run ever reported an advisory and none said so. The same missing `await` was in the MCP `airtight_detect` tool.
+- **A `pnpm-lock.yaml` written as two YAML documents (pnpm 10+) was read as empty**, with no warning. Both documents are now read, and a lockfile that yields no packages is reported as unread (in `watch` and in `detect`'s coverage line).
+- **A Terraform bare boolean (`internal = true`) read as unresolved**, which would have made an internal load balancer look public.
+- **One vulnerability was counted several times**: OSV publishes GHSA, PYSEC and CVE records for a single issue, and the same advisory was reported once per lockfile. Records that reference each other are now one advisory (highest severity, highest fix, every id kept as an alias).
+- **OSV `querybatch` returns only advisory ids**, so severity, summary, CWE and fix version were all defaults even for a working lookup. Full records are now fetched (and cached) per advisory, and batch results are paged to the end.
+- The fix version shown is the one for the release line in use rather than the first fix listed; CVSS vector strings are scored instead of defaulting to medium.
+- The advisory cache never expired, so an unchanged lockfile could not pick up newly published advisories. Entries now carry a fetch time and are refetched after 6 hours.
+- Advisory lookup scanned the working directory's lockfiles instead of the scanned paths, and ignored `--since`.
+- `.airtight/` is excluded from `--since` scans (the cache would otherwise be scanned as source).
+- `dep/wildcard-version` matched any JSON key with the value `x`, `latest` or `*` (descriptions, keywords, engines); it is now limited to dependency sections.
+- This repository's own `esbuild` dev dependency (GHSA-67mh-4wv8-2f99) is upgraded to a fixed version, found by the repaired lookup.
+
 ## [0.11.0] - 2026-11-13
 
 ### Added

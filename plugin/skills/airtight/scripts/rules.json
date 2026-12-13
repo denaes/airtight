@@ -1690,9 +1690,8 @@
     "files": [
       "**/package.json"
     ],
-    "match": {
-      "regex": "\"[^\"]+\"\\s*:\\s*\"(\\*|latest|x|>=\\s*0\\.0\\.0)\""
-    },
+    "parse": "js",
+    "script": "wildcard-deps",
     "message": "Dependency version is a wildcard",
     "why": "Any publish by the maintainer, or by anyone who compromises their account, is installed on the next fresh install. There is no review window and no lockfile guarantee for a new environment.",
     "fix": "Pin to a caret or exact range, and let a bot propose upgrades so they pass through review."

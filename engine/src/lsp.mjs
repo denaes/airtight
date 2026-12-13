@@ -20,7 +20,7 @@ import { FIXERS } from './fix.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const LSP_SERVER_NAME = 'airtight-lsp';
-export const LSP_SERVER_VERSION = '0.12.0';
+export const LSP_SERVER_VERSION = '0.13.0';
 
 function loadRulesBundle(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync(env.AIRTIGHT_RULES)) {

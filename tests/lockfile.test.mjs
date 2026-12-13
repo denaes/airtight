@@ -461,8 +461,8 @@ test('queryOsv batches requests up to 100 and caches responses', async () => {
 
     // Verify cache file was written to disk
     const cacheOnDisk = JSON.parse(readFileSync(join(tmp, 'osv.json'), 'utf8'));
-    assert.ok('npm:vuln-pkg@1.0.0' in cacheOnDisk);
-    assert.equal(cacheOnDisk['npm:vuln-pkg@1.0.0'].length, 1);
+    assert.deepEqual(cacheOnDisk['npm:vuln-pkg@1.0.0'].ids, ['VULN-001']);
+    assert.ok(cacheOnDisk['vuln:VULN-001'].vuln.summary);
 
     // Run again with offline = true; it should read from disk without network
     const offlineFindings = await queryOsv(deps, { cacheDir: tmp, offline: true });

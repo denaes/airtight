@@ -24,6 +24,8 @@ report you read later.
 - **[Controls and compliance](controls.md)** — continuously verified controls
   and framework mapping.
 - **[CI integration](ci.md)** — exit codes, gating, and what to fail on.
+- **[Dependency watch](watch.md)** — scheduled CVE monitoring for a repo or a
+  stack: ranked action items, delta since the last run, honest coverage.
 - **[Headless CI agents](ci-agent.md)** — running autonomous PR reviewer agents with Claude Code and Airtight MCP.
 - **[Benchmark](benchmark.md)** — measured against 14 real repositories,
   including what it misses.
