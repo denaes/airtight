@@ -42,7 +42,7 @@ import { renderWatchMarkdown, renderWatchJson, renderWatchText } from './watch-r
 import { vetTarget, inventoryShadowAi, renderVetText, renderVetCompact, renderInventoryText } from './vet.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERSION = '0.16.0';
+export const VERSION = '0.16.1';
 
 const USAGE = `airtight ${VERSION} — deterministic security rule engine
 

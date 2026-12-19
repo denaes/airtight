@@ -23,9 +23,13 @@ jobs:
       - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
         with:
           node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
 
       - run: npm ci
+
+      - name: Generate fixtures and compile rules
+        run: |
+          npm run gen:secrets
+          npm run build:rules
 
       - name: Verify release build, audit, and tests
         run: |
@@ -44,11 +48,6 @@ jobs:
         with:
           subject-path: ${{ env.TARBALL }}
 
-      - name: Publish to npm with OIDC provenance
-        env:
-          NPM_CONFIG_PROVENANCE: 'true'
-        run: npm publish --provenance --access public
-
       - name: Create GitHub Release with tarball and checksum
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,3 +55,15 @@ jobs:
           gh release create "${{ github.ref_name }}" \
             "$TARBALL" "${TARBALL}.sha256" \
             --generate-notes
+
+      - name: Publish to npm (OIDC Trusted Publishing or NPM_TOKEN)
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          echo "npm version: $(npm --version)"
+          if [ -n "$NPM_TOKEN" ]; then
+            echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
+            npm publish --provenance --access public
+          else
+            npm publish --provenance --access public
+          fi

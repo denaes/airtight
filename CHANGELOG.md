@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-19
+
+### Fixed
+- **Release workflow (`release.yml`)**: run `npm run gen:secrets` and `npm run build:rules` before `npm run audit:progress` so gitignored demo fixture files exist when verifying `demo/expected-findings.txt`.
+- **npm OIDC Trusted Publishing (`release.yml`)**: removed `registry-url` from `actions/setup-node` (which wrote a placeholder `NODE_AUTH_TOKEN` and triggered `always-auth` warnings during OIDC publishing), reordered GitHub Release creation before npm publish, and added clean `NPM_TOKEN` fallback support.
+
 ## [0.16.0] - 2026-12-19
 
 ### Added

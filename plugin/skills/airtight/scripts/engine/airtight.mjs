@@ -17658,7 +17658,7 @@ function renderInventoryText(inv) {
 // engine/src/mcp.mjs
 var HERE2 = dirname9(fileURLToPath2(import.meta.url));
 var SERVER_NAME = "airtight";
-var SERVER_VERSION = "0.16.0";
+var SERVER_VERSION = "0.16.1";
 var PROTOCOL_VERSION = "2024-11-05";
 function loadRulesBundle(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync14(env.AIRTIGHT_RULES)) {
@@ -19192,7 +19192,7 @@ import { dirname as dirname12, join as join24, basename as basename8 } from "nod
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var HERE3 = dirname12(fileURLToPath3(import.meta.url));
 var LSP_SERVER_NAME = "airtight-lsp";
-var LSP_SERVER_VERSION = "0.16.0";
+var LSP_SERVER_VERSION = "0.16.1";
 function loadRulesBundle2(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync17(env.AIRTIGHT_RULES)) {
     return compileAll(JSON.parse(readFileSync26(env.AIRTIGHT_RULES, "utf8")));
@@ -19522,7 +19522,7 @@ function verifyReportCitations(reportText, { root = process.cwd() } = {}) {
 
 // engine/src/cli.mjs
 var HERE4 = dirname13(fileURLToPath4(import.meta.url));
-var VERSION = "0.16.0";
+var VERSION = "0.16.1";
 var USAGE = `airtight ${VERSION} \u2014 deterministic security rule engine
 
   airtight detect [paths...]        scan for security findings (default: .)
