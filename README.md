@@ -3,7 +3,7 @@
 Security guidance for AI coding agents. One skill, deterministic rule packs, and
 an edit hook that catches the mechanical failures at the edit site.
 
-> **Status:** v0.16.1, installable from npm across 18 harnesses. Engine with 260
+> **Status:** v0.16.2, installable from npm across 18 harnesses. Engine with 260
 > rules, findings store, control register, 20 commands, edit hook, installer,
 > docs, and a demo. Benchmarked against 14 real repositories; see
 > [docs/benchmark.md](docs/benchmark.md) for what that
@@ -317,7 +317,7 @@ export PATH="$(npm prefix -g)/bin:$PATH"
 Scan pull requests and push findings to GitHub Code Scanning via the composite action:
 
 ```yaml
-- uses: denaes/airtight@v0.16.1
+- uses: denaes/airtight@v0.16.2
   with:
     paths: '.'
     format: 'sarif'

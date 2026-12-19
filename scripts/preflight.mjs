@@ -235,15 +235,20 @@ function checkNpmParity() {
 
   // 2. npm Authentication Check
   console.log('  Checking npm authentication status (npm whoami)...');
-  const whoamiRes = run('npm', ['whoami']);
-  if (whoamiRes.code === 0 && whoamiRes.stdout) {
-    pass('npm authentication', `logged in as ${whoamiRes.stdout}`);
+  const isOidc = process.env.GITHUB_ACTIONS === 'true' && Boolean(process.env.ACTIONS_ID_TOKEN_REQUEST_URL) && !process.env.NPM_TOKEN;
+  if (isOidc) {
+    pass('npm authentication', 'GitHub OIDC Trusted Publishing (token minted on publish)');
   } else {
-    const msg = 'Not currently authenticated to npm.';
-    if (ONLY_NPM) {
-      fail('npm authentication', msg, 'Run: npm login before publishing');
+    const whoamiRes = run('npm', ['whoami']);
+    if (whoamiRes.code === 0 && whoamiRes.stdout) {
+      pass('npm authentication', `logged in as ${whoamiRes.stdout}`);
     } else {
-      warn('npm authentication', 'not logged in (run npm login when publishing releases)');
+      const msg = 'Not currently authenticated to npm.';
+      if (ONLY_NPM) {
+        fail('npm authentication', msg, 'Run: npm login before publishing');
+      } else {
+        warn('npm authentication', 'not logged in (run npm login when publishing releases)');
+      }
     }
   }
 

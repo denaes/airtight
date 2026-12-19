@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-12-19
+
+### Fixed
+- **Release tarball staging (`release.yml`)**: write release tarball and `.sha256` checksum into `$RUNNER_TEMP` so `prepublishOnly` sees a clean git working tree during `npm publish`.
+- **OIDC preflight check (`scripts/preflight.mjs`)**: recognize GitHub Actions OIDC Trusted Publishing (`GITHUB_ACTIONS` + `ACTIONS_ID_TOKEN_REQUEST_URL`) instead of requiring `npm whoami` inside `prepublishOnly`.
+
 ## [0.16.1] - 2026-12-19
 
 ### Fixed
