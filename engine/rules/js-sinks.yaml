@@ -588,7 +588,7 @@
     - "**/*.min.js"
     - "**/*.d.ts"
   match:
-    regex: \b[a-zA-Z_$][\w$]*(?:\.(?:__proto__|constructor\.prototype)|\[["'](?:__proto__|constructor)["']\](?:\[["']prototype["']\])?)(?:\[[^\]\n]+\])?\s*=(?![=>])|\b[a-zA-Z_$][\w$]*(?:\[(?:\[[^\]\n]*\]|[^\]\n])+\]){2,}\s*=(?![=>])|\b[a-zA-Z_$][\w$]*\[[^\]\n]+\]\s*=(?![=>])\s*(?:merge|deepMerge|clone|deepClone|deepCopy|extend)\s*\(
+    regex: \b[a-zA-Z_$][\w$]*(?:\.(?:__proto__|constructor\.prototype)|\[["'](?:__proto__|constructor)["']\](?:\[["']prototype["']\])?)(?:\[[^\]\n]+\])?\s*=(?![=>])|\b(?:target|dest|dst|obj|out|result|merged|current|cur|acc|base|config|cfg|opts|options|settings|state|payload|data|node|cursor)(?:\[(?:\[[^\]\n]*\]|[^\]\n])+\]){2,}\s*=(?![=>])|\b[a-zA-Z_$][\w$]*(?:\[(?:keys|path|parts|segments|props?)\[[^\]\n]+\]\]){2,}\s*=(?![=>])|\b[a-zA-Z_$][\w$]*\[[^\]\n]+\]\s*=(?![=>])\s*(?:merge|deepMerge|clone|deepClone|deepCopy|extend)\s*\(
   message: Object properties merged recursively without prototype key filtering
   why: Modifying object prototypes via __proto__ or constructor.prototype injects
     properties into all objects across the JavaScript runtime, leading to denial

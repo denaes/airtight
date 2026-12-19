@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { matchesGlob } from './glob.mjs';
 
 export const CONTROLS_PATH = '.airtight/controls.json';
+const WATCH_STATE_PATH = '.airtight/watch-state.json';
 
 export const CONTROL_STATUSES = ['enforced', 'partial', 'planned', 'not-applicable'];
 
@@ -145,13 +146,53 @@ export function frameworksIn(controls) {
 }
 
 /**
+ * Summarize persisted watch-state.json for compliance evidence export.
+ * Fails open and returns null when no watch state exists.
+ */
+export function summarizeWatchState(root) {
+  const path = join(root, WATCH_STATE_PATH);
+  if (!existsSync(path)) return null;
+  try {
+    const state = JSON.parse(readFileSync(path, 'utf8'));
+    if (!state || typeof state.targets !== 'object' || !state.targets) return null;
+    let total = 0;
+    let kev = 0;
+    let critical = 0;
+    let high = 0;
+    let noFix = 0;
+    for (const target of Object.values(state.targets)) {
+      const advs = target?.advisories || {};
+      for (const a of Object.values(advs)) {
+        total += 1;
+        if (a?.kev) kev += 1;
+        if (a?.severity === 'critical') critical += 1;
+        else if (a?.severity === 'high') high += 1;
+        if (!a?.fixedIn && !String(a?.advisory || '').startsWith('lifecycle:')) noFix += 1;
+      }
+    }
+    return {
+      updatedAt: state.updatedAt || null,
+      targets: Object.keys(state.targets).length,
+      trackedAdvisories: total,
+      kev,
+      critical,
+      high,
+      noFix,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Export compliance controls evidence package in json, csv, or markdown format.
  */
-export function exportControls(root, { format = 'json', framework = 'all', findings = [], rules = [] } = {}) {
+export function exportControls(root, { format = 'json', framework = 'all', findings = [], rules = [], watchSummary } = {}) {
   const loaded = loadControls(root);
   const knownRuleIds = new Set(rules.map((r) => r.id));
   const verified = verifyControls(loaded.controls, findings, knownRuleIds);
   const byId = new Map(verified.map((v) => [v.id, v]));
+  const watch = watchSummary === undefined ? summarizeWatchState(root) : watchSummary;
 
   let availableFrameworks = frameworksIn(loaded.controls);
   if (framework !== 'all') {
@@ -187,6 +228,7 @@ export function exportControls(root, { format = 'json', framework = 'all', findi
       };
     }),
     frameworkCoverage: frameworkReports,
+    ...(watch ? { watchSummary: watch } : {}),
   };
 
   if (format === 'json') {
@@ -221,6 +263,12 @@ export function exportControls(root, { format = 'json', framework = 'all', findi
     `- Holding (Verified in Code): ${exportData.summary.holding}`,
     `- Failing: ${exportData.summary.failing}`,
     `- Unverifiable: ${exportData.summary.unverifiable}`,
+    ...(watch ? [
+      '',
+      '## Dependency Watch Snapshot',
+      `- Last run: ${watch.updatedAt || 'unknown'} (${watch.targets} target(s))`,
+      `- Tracked advisories: ${watch.trackedAdvisories} (${watch.critical} critical, ${watch.high} high, ${watch.kev} KEV, ${watch.noFix} no fix)`,
+    ] : []),
     '',
     '## Control Evidence',
     '| Control ID | Name | Status | Verdict | Verification |',

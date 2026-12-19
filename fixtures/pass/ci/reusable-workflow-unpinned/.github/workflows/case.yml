@@ -1,0 +1,19 @@
+name: reusable-workflow-unpinned-pass
+on: [push]
+permissions:
+  contents: read
+jobs:
+  a:
+    uses: acme/ci-templates/.github/workflows/release.yml@b4ffde65f46336ab88eb53be808477a3936bae11
+  b:
+    uses: acme/ci-templates/.github/workflows/deploy.yaml@0123456789abcdef0123456789abcdef01234567
+  c:
+    uses: ./.github/workflows/local.yml
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11
+  e:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "ok"

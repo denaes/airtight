@@ -219,8 +219,9 @@ only produces a report, use `--fail-on none`. For one that pages someone, use
 ## Honest limits
 
 - **Not covered at all:** CVEs in container base images, OS packages and
-  managed services (lifecycle only, see above); Terraform provider and module
-  version pins; GitHub Actions versions; binary `bun.lockb`, Elixir `mix.lock`,
+  managed services (lifecycle only, see above); CVEs in Terraform providers,
+  modules, and GitHub Actions (pinning & `.terraform.lock.hcl` hygiene only —
+  disable with `--no-pins`); binary `bun.lockb`, Elixir `mix.lock`,
   Dart `pubspec.lock`, Swift `Podfile.lock` / `Package.resolved`. Unreadable
   manifests that are present are listed in the report so they are not mistaken
   for clean.

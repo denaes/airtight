@@ -33,7 +33,7 @@ import { renderWatchMarkdown, renderWatchJson, renderWatchText } from './watch-r
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SERVER_NAME = 'airtight';
-export const SERVER_VERSION = '0.14.0';
+export const SERVER_VERSION = '0.15.0';
 export const PROTOCOL_VERSION = '2024-11-05';
 
 function loadRulesBundle(env = process.env) {
@@ -407,6 +407,10 @@ export const TOOLS = [
           type: 'boolean',
           description: 'Skip static import-level reachability tagging',
         },
+        noPins: {
+          type: 'boolean',
+          description: 'Skip Terraform provider/module and GitHub Actions pin checks',
+        },
         noState: {
           type: 'boolean',
           description: 'Do not read or write the watch delta state file',
@@ -764,6 +768,7 @@ export async function handleToolCall(name, args = {}, { root = process.cwd(), en
         offline: Boolean(args.offline || env.AIRTIGHT_OFFLINE),
         inventory: !args.noComponents,
         reachability: !args.noReachability,
+        pins: !args.noPins,
         statePath: args.noState ? null : DEFAULT_STATE_PATH,
         isSuppressed,
         cacheDir: join(root, '.airtight', 'cache'),

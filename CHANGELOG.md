@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-19
+
+### Added
+- **6 new deterministic rules (260 total, 195 immediate)** with full flag/pass fixture corpora:
+  - `ci/secret-log-mask-bypass`: detects shell steps encoding/transforming `${{ secrets.* }}` (`base64`, `xxd`, `od`, `rev`, `sed`, `tr`, `cut`, `awk`) or sending them via `curl`/`wget`/`nc` (HCSEC-2026-64).
+  - `ci/reusable-workflow-unpinned`: flags job-level reusable workflow calls pinned to mutable tags or branches instead of 40-char commit SHAs.
+  - `terraform/module-unpinned-git`: flags Terraform `module` git sources lacking a full 40-char `?ref=<sha>` pin.
+  - `k8s/ingress-nginx-auth-tls-collision`: flags `nginx.ingress.kubernetes.io/auth-tls-secret` containing dots vulnerable to dot-to-dash CA collision (`CVE-2026-114638`), enabled by quoted dotted-key support in `engine/src/match/path.mjs`.
+  - `dep/pypi-setup-exec-hook`: detects `setup.py` `cmdclass` overrides on `install`/`develop`/`egg_info`.
+  - `ai/mcp-plaintext-env-secret`: detects literal secret values embedded in MCP server `"env"` blocks instead of `${VAR}` references (redacted).
+- **Test-path reporting for Go malware signatures**: added `tests: report` to `go/env-exfiltration` and `go/steal-credential-file` so malicious `*_test.go` files are never downranked silently.
+- **Terraform & GitHub Actions pin hygiene in `watch` (`engine/src/pin-watch.mjs`)**: checks unpinned/unbounded providers, missing `.terraform.lock.hcl`, unpinned modules, and mutable GitHub Action / reusable workflow refs (not CVE matching). Opt out via `--no-pins` / `noPins` in MCP.
+- **8 new mechanical fixers (`engine/src/fix.mjs`)**: `k8s/allow-privilege-escalation`, `k8s/privileged-container`, `k8s/writable-root-filesystem`, `terraform/rds-unencrypted`, `terraform/ebs-unencrypted`, `terraform/kms-rotation-disabled`, `terraform/rds-publicly-accessible`, and `rust/tls-insecure-skip-verify`.
+- **CISO/CIO `watch` & `attest` rollups**: added per-item `exposureWindowDays` and `forensicTriageRequired` flags, `summary.bod2604` compliance posture, multi-repo `portfolio` rollup with cross-target `sharedRisks` vendor/control-plane concentration, and automatic `watchSummary` snapshots in `controls export` (`engine/src/controls.mjs`).
+
+### Fixed
+- **Tightened `js/prototype-pollution` precision**: scoped the generic 2D bracket-assignment branch to merge/target identifiers and nested key-path expressions so routine matrix/cache/route/header assignments no longer trigger false positives.
+
 ## [0.14.0] - 2026-12-19
 
 ### Added

@@ -3,6 +3,7 @@
   domain: secrets
   severity: critical
   confidence: firm
+  tests: report
   tier: immediate
   cwe: CWE-552
   owasp: A01:2021
@@ -20,6 +21,7 @@
   domain: secrets
   severity: critical
   confidence: firm
+  tests: report
   tier: immediate
   cwe: CWE-200
   owasp: A01:2021

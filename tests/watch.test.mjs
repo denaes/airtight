@@ -430,6 +430,55 @@ test('renderWatchJson round-trips', async () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('BOD 26-04 posture and multi-repo portfolio concentration rollup', async () => {
+  const root = tmp();
+  const { mkdirSync } = await import('node:fs');
+  const svcA = join(root, 'svc-a');
+  const svcB = join(root, 'svc-b');
+  mkdirSync(svcA, { recursive: true });
+  mkdirSync(svcB, { recursive: true });
+  for (const d of [svcA, svcB]) {
+    writeFileSync(join(d, 'package.json'), JSON.stringify({ name: 'svc', version: '1.0.0', dependencies: { lodash: '4.17.15' } }));
+    writeFileSync(join(d, 'package-lock.json'), JSON.stringify({
+      lockfileVersion: 3,
+      packages: { '': { name: 'svc' }, 'node_modules/lodash': { version: '4.17.15' } },
+    }));
+  }
+  try {
+    let t = Date.parse('2026-12-01T00:00:00Z');
+    const statePath = join(root, 'state.json');
+    const cfg = { ...BASE, kev: ['CVE-2021-23337'] };
+    const first = await runWatch({
+      root, paths: ['svc-a', 'svc-b'], exposure: 'internet-facing', statePath,
+      cacheDir: join(root, 'cache'), fetchImpl: fakeFetch(cfg), now: () => t,
+    });
+    assert.equal(first.portfolio.targetsTotal, 2);
+    assert.equal(first.portfolio.targetsCompleteCoverage, 2);
+    assert.equal(first.portfolio.coveragePercent, 100);
+    assert.equal(first.portfolio.sharedRisks.length, 1);
+    assert.equal(first.portfolio.sharedRisks[0].name, 'lodash');
+    assert.equal(first.portfolio.sharedRisks[0].targetCount, 2);
+    assert.equal(first.summary.bod2604.kevTotal, 2);
+    assert.equal(first.summary.bod2604.forensicTriageRequired, 2);
+    assert.equal(first.summary.bod2604.compliant, true);
+    const md = renderWatchMarkdown(first);
+    assert.match(md, /BOD 26-04 posture/);
+    assert.match(md, /Portfolio & vendor concentration/);
+    assert.match(md, /lodash/);
+
+    // Advance 4 days past the 2-day KEV SLA -> non-compliant
+    t += 4 * DAY;
+    const late = await runWatch({
+      root, paths: ['svc-a', 'svc-b'], exposure: 'internet-facing', statePath,
+      cacheDir: join(root, 'cache'), fetchImpl: fakeFetch(cfg), now: () => t,
+    });
+    assert.equal(late.summary.bod2604.kevOverdue, 2);
+    assert.equal(late.summary.bod2604.compliant, false);
+    assert.equal(late.summary.bod2604.maxExposureWindowDays, 4);
+    assert.match(renderWatchMarkdown(late), /NON-COMPLIANT/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 // ---- dep/wildcard-version false positives --------------------------------
 
 test('dep/wildcard-version does not fire on exact pins or on non-dependency keys', () => {

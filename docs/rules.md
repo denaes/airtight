@@ -2,7 +2,7 @@
 
 # Rule reference
 
-254 rules across 18 packs. 189 are in the immediate tier, meaning the edit hook may interrupt you with them; the rest run at the end of a turn.
+260 rules across 18 packs. 195 are in the immediate tier, meaning the edit hook may interrupt you with them; the rest run at the end of a turn.
 
 Every rule carries a severity and an independent **confidence**. Priority is derived from the pair and is never authored, which is why a `tentative` finding is never P0. See [the severity model](severity.md).
 
@@ -10,28 +10,28 @@ Every rule carries a severity and an independent **confidence**. Priority is der
 
 | Pack | Rules | Immediate | Covers |
 |---|---:|---:|---|
-| [`ai`](#ai) | 10 | 9 | AI and LLM applications |
+| [`ai`](#ai) | 11 | 10 | AI and LLM applications |
 | [`cfn`](#cfn) | 6 | 6 | cfn |
-| [`ci`](#ci) | 10 | 7 | CI and build pipeline |
+| [`ci`](#ci) | 12 | 9 | CI and build pipeline |
 | [`cloudflare`](#cloudflare) | 4 | 4 | cloudflare |
 | [`compose`](#compose) | 5 | 4 | Docker Compose |
 | [`container`](#container) | 11 | 6 | Containers |
-| [`dep`](#dep) | 12 | 7 | Dependencies and supply chain |
+| [`dep`](#dep) | 13 | 8 | Dependencies and supply chain |
 | [`dotnet`](#dotnet) | 4 | 4 | dotnet |
 | [`go`](#go) | 19 | 16 | Go |
 | [`helm`](#helm) | 4 | 3 | helm |
 | [`java`](#java) | 18 | 17 | Java |
 | [`js`](#js) | 38 | 27 | JavaScript and TypeScript |
-| [`k8s`](#k8s) | 21 | 10 | Kubernetes |
+| [`k8s`](#k8s) | 22 | 11 | Kubernetes |
 | [`php`](#php) | 6 | 6 | php |
 | [`py`](#py) | 35 | 29 | Python |
 | [`rust`](#rust) | 8 | 7 | Rust |
 | [`secret`](#secret) | 15 | 12 | Secrets and credentials |
-| [`terraform`](#terraform) | 28 | 15 | Terraform |
+| [`terraform`](#terraform) | 29 | 16 | Terraform |
 
 ## ai
 
-AI and LLM applications. 10 rules.
+AI and LLM applications. 11 rules.
 
 ### `ai/client-model-api-key`
 
@@ -104,6 +104,18 @@ Exposing raw command shells (bash, sh, cmd) or mounting the root filesystem (/, 
 **Fix.** Expose only scoped, domain-specific MCP tools with strict parameters rather than general-purpose shell binaries, and restrict filesystem tools to dedicated sandbox directories.
 
 <sub>Waive: `airtight hooks ignore-value ai/mcp-dangerous-tool-exposure "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/mcp-dangerous-tool-exposure -- <reason>`</sub>
+
+### `ai/mcp-plaintext-env-secret`
+
+MCP config embeds plaintext API key or token in env block
+
+**critical** / firm · `P0` · CWE-798 · A07:2021 · fires on edit
+
+Committed MCP configuration files are frequently read by developers, CI, and other agents. Storing literal API keys or tokens in MCP env blocks leaks credentials directly into version control and widens blast radius if an IDE extension or MCP server is compromised.
+
+**Fix.** Replace the literal secret with an environment variable reference (such as ${OPENAI_API_KEY} or ${env:OPENAI_API_KEY}) and rotate the exposed key.
+
+<sub>Waive: `airtight hooks ignore-value ai/mcp-plaintext-env-secret "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/mcp-plaintext-env-secret -- <reason>`</sub>
 
 ### `ai/mcp-unpinned-remote-server`
 
@@ -233,7 +245,7 @@ Opening administrative (22 SSH, 3389 RDP) or database (5432 Postgres, 3306 MySQL
 
 ## ci
 
-CI and build pipeline. 10 rules.
+CI and build pipeline. 12 rules.
 
 ### `ci/no-explicit-permissions`
 
@@ -259,6 +271,18 @@ pull_request_target runs with the base repository's secrets and a writable token
 
 <sub>Waive: `airtight hooks ignore-value ci/pull-request-target-checkout "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ci/pull-request-target-checkout -- <reason>`</sub>
 
+### `ci/reusable-workflow-unpinned`
+
+Reusable GitHub workflow pinned to a mutable ref
+
+**high** / firm · `P1` · CWE-829 · A08:2021 · fires on edit
+
+Calling a reusable workflow by branch or tag lets upstream compromise or repointing alter what runs with your secrets and OIDC permissions on the next trigger without any commit in your repository.
+
+**Fix.** Pin the reusable workflow call to a full 40-character commit SHA, with the version tag kept in a trailing comment.
+
+<sub>Waive: `airtight hooks ignore-value ci/reusable-workflow-unpinned "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ci/reusable-workflow-unpinned -- <reason>`</sub>
+
 ### `ci/script-injection`
 
 Attacker-controlled context interpolated into a shell
@@ -282,6 +306,18 @@ GitHub masks known secret values in logs, but masking fails on transformed value
 **Fix.** Remove the echo. If you need to confirm a secret is set, test its length rather than printing it.
 
 <sub>Waive: `airtight hooks ignore-value ci/secret-echoed-to-log "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ci/secret-echoed-to-log -- <reason>`</sub>
+
+### `ci/secret-log-mask-bypass`
+
+CI step transforms or transmits secret bypassing log masking
+
+**critical** / firm · `P0` · CWE-532 · A09:2021 · fires on edit
+
+GitHub Actions masks exact secret strings in logs, but transforming them with base64, rev, sed, or xxd defeats masking completely. Passing secrets directly into curl/wget/nc commands in workflow steps is also a primary CI exfiltration pattern (as seen in the December 2026 HashiCorp/HCP Terraform bot compromise).
+
+**Fix.** Remove any encoding or printing of secrets. Pass secrets only via step env: blocks to vetted actions or CLIs, and inspect git history for unauthorized workflow commits.
+
+<sub>Waive: `airtight hooks ignore-value ci/secret-log-mask-bypass "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ci/secret-log-mask-bypass -- <reason>`</sub>
 
 ### `ci/self-hosted-runner`
 
@@ -613,7 +649,7 @@ World-writable paths let any process in the container, including one an attacker
 
 ## dep
 
-Dependencies and supply chain. 12 rules.
+Dependencies and supply chain. 13 rules.
 
 ### `dep/curl-pipe-shell-script`
 
@@ -746,6 +782,18 @@ An unpinned requirement resolves to whatever is newest at install time, so the b
 **Fix.** Pin with == and manage upgrades with pip-tools or a bot, or commit a hash-pinned lock file.
 
 <sub>Waive: `airtight hooks ignore-value dep/pip-unpinned "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line dep/pip-unpinned -- <reason>`</sub>
+
+### `dep/pypi-setup-exec-hook`
+
+Python setup.py overrides install lifecycle hook
+
+**high** / firm · `P1` · CWE-829 · A08:2021 · fires on edit
+
+Overriding install, develop, or egg_info in setup.py executes arbitrary Python code during package installation with developer or CI privileges. Compromised PyPI packages routinely hide credential-stealing payloads in cmdclass hooks.
+
+**Fix.** Inspect the overridden command class for network calls, shell commands, or credential access. Prefer declarative pyproject.toml builds without custom install hooks.
+
+<sub>Waive: `airtight hooks ignore-value dep/pypi-setup-exec-hook "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line dep/pypi-setup-exec-hook -- <reason>`</sub>
 
 ### `dep/wildcard-version`
 
@@ -1783,7 +1831,7 @@ Extracting archive entries (zip, tar) by joining the target directory with entry
 
 ## k8s
 
-Kubernetes. 21 rules.
+Kubernetes. 22 rules.
 
 ### `k8s/allow-privilege-escalation`
 
@@ -1892,6 +1940,18 @@ A hostPath mount crosses the isolation boundary. Depending on the path it can ex
 **Fix.** Use a PersistentVolumeClaim, configMap, or emptyDir. Where hostPath is unavoidable, mount it readOnly and narrow the path.
 
 <sub>Waive: `airtight hooks ignore-value k8s/host-path-volume "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line k8s/host-path-volume -- <reason>`</sub>
+
+### `k8s/ingress-nginx-auth-tls-collision`
+
+Ingress NGINX auth-tls-secret contains dots vulnerable to name collision
+
+**high** / firm · `P1` · CWE-287 · A07:2021 · fires on edit
+
+Kubernetes Ingress NGINX normalizes dots to dashes when naming auth-tls-secret client CA bundles. A namespace or secret containing dots (such as team.alpha/ca) can collide with another host's dashed name (team-alpha/ca), merging CAs and bypassing strict per-host mTLS isolation (CVE-2026-114638).
+
+**Fix.** Rename the namespace and auth-tls-secret to avoid dots (use hyphens only), and upgrade Ingress NGINX to a patched release.
+
+<sub>Waive: `airtight hooks ignore-value k8s/ingress-nginx-auth-tls-collision "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line k8s/ingress-nginx-auth-tls-collision -- <reason>`</sub>
 
 ### `k8s/ingress-tls-missing`
 
@@ -2828,7 +2888,7 @@ A live Stripe secret key can move real money and read customer payment records.
 
 ## terraform
 
-Terraform. 28 rules.
+Terraform. 29 rules.
 
 ### `terraform/azure-disk-unencrypted`
 
@@ -3045,6 +3105,18 @@ Without validation digests you cannot demonstrate that the audit trail was not e
 **Fix.** Set enable_log_file_validation = true.
 
 <sub>Waive: `airtight hooks ignore-value terraform/log-validation-disabled "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line terraform/log-validation-disabled -- <reason>`</sub>
+
+### `terraform/module-unpinned-git`
+
+Terraform git module source not pinned to a commit SHA
+
+**high** / firm · `P1` · CWE-829 · A08:2021 · fires on edit
+
+A git module source with no ref or a mutable branch/tag ref can change silently if the upstream repository or bot account is compromised, running arbitrary provider or local-exec code during terraform plan/apply.
+
+**Fix.** Append ?ref=<40-character-commit-sha> to the module source URL, or consume a version-pinned registry module verified via review.
+
+<sub>Waive: `airtight hooks ignore-value terraform/module-unpinned-git "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line terraform/module-unpinned-git -- <reason>`</sub>
 
 ### `terraform/open-ingress`
 

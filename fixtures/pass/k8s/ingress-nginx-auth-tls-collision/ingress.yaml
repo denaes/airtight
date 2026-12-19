@@ -1,0 +1,42 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ing-ok-1
+  annotations:
+    nginx.ingress.kubernetes.io/auth-tls-secret: "team-alpha/client-ca"
+spec:
+  rules: []
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ing-ok-2
+  annotations:
+    nginx.ingress.kubernetes.io/auth-tls-secret: "prod/api-client-ca"
+spec:
+  rules: []
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ing-ok-3
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  rules: []
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ing-ok-4
+  annotations:
+    nginx.ingress.kubernetes.io/auth-tls-verify-client: "on"
+spec:
+  rules: []
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cm-ok
+data:
+  note: "auth-tls-secret: a.b/c"

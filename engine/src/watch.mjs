@@ -19,6 +19,7 @@ import { extractComponents, componentsFromDependencies } from './components.mjs'
 import { deriveExposure } from './exposure.mjs';
 import { lookupEol, classifyLifecycle } from './eol.mjs';
 import { buildImportIndex, classifyReachability } from './reachability.mjs';
+import { scanPins } from './pin-watch.mjs';
 import { maxVersion } from './version.mjs';
 import { SLA_DAYS } from './findings.mjs';
 
@@ -33,7 +34,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const NOT_COVERED = [
   'CVEs in container base images and OS packages: image and service versions are checked for end-of-life and patch lag only, not matched to CVEs',
   'CVEs in managed services (RDS/Aurora, OpenSearch, EKS): lifecycle only; the provider patches the service itself',
-  'Terraform provider and module version pins, and GitHub Actions versions',
+  'Terraform provider/module and GitHub Actions CVEs: checked for version/SHA pinning and .terraform.lock.hcl hygiene only, not matched to CVEs',
   'Helm chart contents, CDK and CloudFormation-generated infrastructure, and images whose name this tool does not map to an end-of-life product',
   'Reachability: import-level presence only (imported-prod, imported-test-only, transitive-only, not-imported, or unknown); no call-graph analysis is performed',
   'Live exposure: exposure comes from infrastructure files in the repo (or --exposure, or .airtight/assets.json), at repo level, and is never checked against what is actually reachable now',
@@ -375,6 +376,22 @@ export async function runWatch(opts = {}) {
       importIndexes.set(t.label, buildImportIndex(t.abs));
     }
   }
+
+  // Supply-chain pin hygiene (Terraform providers/modules and GitHub Actions).
+  const pinsOn = opts.pins !== false;
+  const pinFindings = [];
+  const pinCoverage = { enabled: pinsOn, providers: 0, modules: 0, actions: 0, issues: 0 };
+  if (pinsOn) {
+    for (const t of targets) {
+      if (t.path === '(declared)') continue;
+      const res = scanPins(t.abs);
+      pinCoverage.providers += res.coverage.providers;
+      pinCoverage.modules += res.coverage.modules;
+      pinCoverage.actions += res.coverage.actions;
+      pinCoverage.issues += res.coverage.issues;
+      for (const pf of res.findings) pinFindings.push({ target: t.label, ...pf });
+    }
+  }
   const products = [...infra.values()].flatMap((i) => i.components.map((c) => c.product));
   const eol = inventoryOn && products.length
     ? await lookupEol(products, {
@@ -504,6 +521,10 @@ export async function runWatch(opts = {}) {
         })
         : { status: 'unknown', evidence: null, note: 'import-level reachability skipped (--no-reachability)' };
 
+    const exposureWindowDays = Math.max(0, Math.floor((nowMs - firstSeen) / DAY_MS));
+    const overdue = nowMs > dueMs;
+    const forensicTriageRequired = Boolean(signals.kev && (overdue || signals.exposure === 'internet-facing'));
+
     return {
       key, kind: adv.kind || 'advisory', product: adv.product || null, state: adv.state || null,
       target: target.label, advisory: adv.advisory, cve: adv.cve, aliases: adv.aliases || [],
@@ -512,13 +533,14 @@ export async function runWatch(opts = {}) {
       direct: adv.direct ?? null, scope: signals.scope,
       exposure: signals.exposure, epss: signals.epss, kev: signals.kev,
       kevDueDate: kevEntry?.dueDate || null, ransomware: Boolean(kevEntry?.ransomware),
+      exposureWindowDays, forensicTriageRequired,
       reachable: reach.status, reachableEvidence: reach.evidence, reachableNote: reach.note,
       reachabilityBasis: isLifecycle ? 'n/a' : (reachabilityOn ? 'import-scan' : 'disabled'),
       references: adv.references || [], published: adv.published || null,
       detailsMissing: Boolean(adv.detailsMissing),
       score: scoreOf(adv.severity, { ...signals, epss: signals.epss ?? 0 }),
       dueDays: days, band: bandOf(days), reasons,
-      firstSeen: dateOnly(firstSeen), dueDate: dateOnly(dueMs), overdue: nowMs > dueMs,
+      firstSeen: dateOnly(firstSeen), dueDate: dateOnly(dueMs), overdue,
       status, worsened,
     };
   });
@@ -621,6 +643,59 @@ export async function runWatch(opts = {}) {
   const uncovered = targetReports.flatMap((t) => t.uncovered.map((u) => ({ target: t.label, ...u })));
 
   const countBy = (list, f) => list.reduce((m, x) => { m[f(x)] = (m[f(x)] || 0) + 1; return m; }, {});
+
+  // CISO BOD 26-04 posture summary
+  const kevItems = items.filter((i) => i.kev);
+  const bod2604 = {
+    kevTotal: kevItems.length,
+    kevOverdue: kevItems.filter((i) => i.overdue).length,
+    forensicTriageRequired: kevItems.filter((i) => i.forensicTriageRequired).length,
+    maxExposureWindowDays: kevItems.reduce((m, i) => Math.max(m, i.exposureWindowDays || 0), 0),
+    compliant: kevItems.every((i) => !i.overdue),
+  };
+
+  // CIO portfolio rollup & shared vendor/control-plane concentration
+  const completeTargets = targetReports.filter((t) => t.coverage.complete).length;
+  const concMap = new Map();
+  const trackConc = (kind, name, targetLabel, severity) => {
+    const k = `${kind}:${name}`;
+    let entry = concMap.get(k);
+    if (!entry) {
+      entry = { kind, name, targets: new Set(), severity };
+      concMap.set(k, entry);
+    }
+    entry.targets.add(targetLabel);
+    if (SEV_RANK[severity] < SEV_RANK[entry.severity]) entry.severity = severity;
+  };
+  for (const it of items) {
+    trackConc(it.kind === 'lifecycle' ? 'component' : it.package.ecosystem, it.package.name, it.target, it.severity);
+  }
+  for (const pf of pinFindings) {
+    trackConc(pf.kind, pf.name, pf.target, pf.severity);
+  }
+  const sharedRisks = [...concMap.values()]
+    .filter((e) => e.targets.size >= 2)
+    .map((e) => ({
+      kind: e.kind,
+      name: e.name,
+      targetCount: e.targets.size,
+      targets: [...e.targets].sort(),
+      severity: e.severity,
+    }))
+    .sort((a, b) => b.targetCount - a.targetCount || SEV_RANK[a.severity] - SEV_RANK[b.severity] || a.name.localeCompare(b.name))
+    .slice(0, 20);
+
+  const portfolio = {
+    targetsTotal: targetReports.length,
+    targetsCompleteCoverage: completeTargets,
+    coveragePercent: targetReports.length ? Math.round((completeTargets / targetReports.length) * 100) : 0,
+    eolComponents: items.filter((i) => i.kind === 'lifecycle').length,
+    overdueKev: bod2604.kevOverdue,
+    forensicTriageRequired: bod2604.forensicTriageRequired,
+    pinIssuesTotal: pinFindings.length,
+    sharedRisks,
+  };
+
   const report = {
     schema: WATCH_SCHEMA,
     generatedAt: new Date(nowMs).toISOString(),
@@ -639,6 +714,7 @@ export async function runWatch(opts = {}) {
         filesScanned: [...importIndexes.values()].reduce((n, idx) => n + idx.filesScanned, 0),
         truncated: [...importIndexes.values()].some((idx) => idx.truncated),
       },
+      pins: pinCoverage,
       uncovered,
       notCovered: NOT_COVERED,
       warnings,
@@ -656,10 +732,14 @@ export async function runWatch(opts = {}) {
       new: items.filter((i) => i.status === 'new').length,
       worsened: items.filter((i) => i.status === 'worsened').length,
       resolved: resolved.length,
+      pinIssues: pinFindings.length,
+      bod2604,
       suppressed,
     },
+    portfolio,
     actions,
     advisories: items,
+    pins: pinFindings,
     delta: { resolved },
   };
 

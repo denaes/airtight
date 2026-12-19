@@ -7,3 +7,7 @@ const clone = structuredClone(source);
 const safe = JSON.parse(JSON.stringify(source));
 target[key] = source[key];
 if (Object.prototype.hasOwnProperty.call(source, key)) target[key] = source[key];
+matrix[i][j] = 0;
+cache[namespace][key] = handler;
+routes[method][path] = listener;
+headers[name][idx] = value;

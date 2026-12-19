@@ -267,3 +267,55 @@
     Assign the context variable to an intermediate environment variable in env: and
     reference it in the script using shell variable syntax (e.g. "$BODY" or "$HEAD_REF").
 
+- id: ci/secret-log-mask-bypass
+  name: CI step transforms or transmits secret bypassing log masking
+  domain: supply-chain
+  severity: critical
+  confidence: firm
+  tests: report
+  tier: immediate
+  cwe: CWE-532
+  owasp: A09:2021
+  files: ['**/.github/workflows/*.yml', '**/.github/workflows/*.yaml']
+  parse: yaml
+  for_each: jobs.*.steps[*]
+  assert:
+    all:
+      - path: run
+        matches: '(?:\$\{\{\s*secrets\.[A-Za-z0-9_]+\s*\}\}[^\n]*\|\s*(?:base64|xxd|od|rev|sed|tr|cut|awk)\b|\b(?:curl|wget|nc)\b[^\n]*\$\{\{\s*secrets\.[A-Za-z0-9_]+\s*\}\})'
+  message: Run step transforms a GitHub secret (bypassing log masking) or transmits it via curl/wget/nc
+  why: >-
+    GitHub Actions masks exact secret strings in logs, but transforming them with
+    base64, rev, sed, or xxd defeats masking completely. Passing secrets directly
+    into curl/wget/nc commands in workflow steps is also a primary CI exfiltration
+    pattern (as seen in the December 2026 HashiCorp/HCP Terraform bot compromise).
+  fix: >-
+    Remove any encoding or printing of secrets. Pass secrets only via step env:
+    blocks to vetted actions or CLIs, and inspect git history for unauthorized
+    workflow commits.
+
+- id: ci/reusable-workflow-unpinned
+  name: Reusable GitHub workflow pinned to a mutable ref
+  domain: supply-chain
+  severity: high
+  confidence: firm
+  tests: report
+  tier: immediate
+  cwe: CWE-829
+  owasp: A08:2021
+  files: ['**/.github/workflows/*.yml', '**/.github/workflows/*.yaml']
+  parse: yaml
+  for_each: jobs.*
+  assert:
+    all:
+      - path: uses
+        matches: '^[^./][^/]*/[^@]+/\.github/workflows/[^@]+\.(?:yml|yaml)@(?![0-9a-f]{40}$)'
+  message: 'Reusable workflow pinned to a mutable ref: {{uses}}'
+  why: >-
+    Calling a reusable workflow by branch or tag lets upstream compromise or
+    repointing alter what runs with your secrets and OIDC permissions on the next
+    trigger without any commit in your repository.
+  fix: >-
+    Pin the reusable workflow call to a full 40-character commit SHA, with the
+    version tag kept in a trailing comment.
+

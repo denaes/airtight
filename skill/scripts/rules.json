@@ -175,6 +175,38 @@
     "fix": "Expose only scoped, domain-specific MCP tools with strict parameters rather than general-purpose shell binaries, and restrict filesystem tools to dedicated sandbox directories."
   },
   {
+    "id": "ai/mcp-plaintext-env-secret",
+    "name": "MCP config embeds plaintext API key or token in env block",
+    "domain": "secrets",
+    "severity": "critical",
+    "confidence": "firm",
+    "tier": "immediate",
+    "cwe": "CWE-798",
+    "owasp": "A07:2021",
+    "files": [
+      "**/.mcp.json",
+      "**/mcp.json",
+      "**/*mcp*.json",
+      "**/.cursor/mcp.json",
+      "**/claude_desktop_config.json"
+    ],
+    "exclude": [
+      "package.json",
+      "package-lock.json",
+      "**/rules.json",
+      "engine/rules/**"
+    ],
+    "match": {
+      "regex": "(?i)\"[A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|ACCESS_KEY)\"\\s*:\\s*\"(?!\\$)(?!\\s*\")[^\"]{8,}\"",
+      "not_regex": "^\\s*//"
+    },
+    "redact": true,
+    "snippet": "capture",
+    "message": "MCP server configuration contains a plaintext secret value in its env block",
+    "why": "Committed MCP configuration files are frequently read by developers, CI, and other agents. Storing literal API keys or tokens in MCP env blocks leaks credentials directly into version control and widens blast radius if an IDE extension or MCP server is compromised.",
+    "fix": "Replace the literal secret with an environment variable reference (such as ${OPENAI_API_KEY} or ${env:OPENAI_API_KEY}) and rotate the exposed key."
+  },
+  {
     "id": "ai/mcp-unpinned-remote-server",
     "name": "MCP server uses unpinned auto-installed package or plaintext HTTP endpoint",
     "domain": "supply-chain",
@@ -585,6 +617,34 @@
     "fix": "Use the pull_request trigger instead, or keep pull_request_target but do not check out or execute PR code. If you need both, split into two workflows and pass only inert data between them."
   },
   {
+    "id": "ci/reusable-workflow-unpinned",
+    "name": "Reusable GitHub workflow pinned to a mutable ref",
+    "domain": "supply-chain",
+    "severity": "high",
+    "confidence": "firm",
+    "tests": "report",
+    "tier": "immediate",
+    "cwe": "CWE-829",
+    "owasp": "A08:2021",
+    "files": [
+      "**/.github/workflows/*.yml",
+      "**/.github/workflows/*.yaml"
+    ],
+    "parse": "yaml",
+    "for_each": "jobs.*",
+    "assert": {
+      "all": [
+        {
+          "path": "uses",
+          "matches": "^[^./][^/]*/[^@]+/\\.github/workflows/[^@]+\\.(?:yml|yaml)@(?![0-9a-f]{40}$)"
+        }
+      ]
+    },
+    "message": "Reusable workflow pinned to a mutable ref: {{uses}}",
+    "why": "Calling a reusable workflow by branch or tag lets upstream compromise or repointing alter what runs with your secrets and OIDC permissions on the next trigger without any commit in your repository.",
+    "fix": "Pin the reusable workflow call to a full 40-character commit SHA, with the version tag kept in a trailing comment."
+  },
+  {
     "id": "ci/script-injection",
     "name": "Attacker-controlled context interpolated into a shell",
     "domain": "supply-chain",
@@ -638,6 +698,34 @@
     "message": "A run step prints a secret to standard output",
     "why": "GitHub masks known secret values in logs, but masking fails on transformed values such as base64 or a substring, and build logs on a public repository are world-readable and archived.",
     "fix": "Remove the echo. If you need to confirm a secret is set, test its length rather than printing it."
+  },
+  {
+    "id": "ci/secret-log-mask-bypass",
+    "name": "CI step transforms or transmits secret bypassing log masking",
+    "domain": "supply-chain",
+    "severity": "critical",
+    "confidence": "firm",
+    "tests": "report",
+    "tier": "immediate",
+    "cwe": "CWE-532",
+    "owasp": "A09:2021",
+    "files": [
+      "**/.github/workflows/*.yml",
+      "**/.github/workflows/*.yaml"
+    ],
+    "parse": "yaml",
+    "for_each": "jobs.*.steps[*]",
+    "assert": {
+      "all": [
+        {
+          "path": "run",
+          "matches": "(?:\\$\\{\\{\\s*secrets\\.[A-Za-z0-9_]+\\s*\\}\\}[^\\n]*\\|\\s*(?:base64|xxd|od|rev|sed|tr|cut|awk)\\b|\\b(?:curl|wget|nc)\\b[^\\n]*\\$\\{\\{\\s*secrets\\.[A-Za-z0-9_]+\\s*\\}\\})"
+        }
+      ]
+    },
+    "message": "Run step transforms a GitHub secret (bypassing log masking) or transmits it via curl/wget/nc",
+    "why": "GitHub Actions masks exact secret strings in logs, but transforming them with base64, rev, sed, or xxd defeats masking completely. Passing secrets directly into curl/wget/nc commands in workflow steps is also a primary CI exfiltration pattern (as seen in the December 2026 HashiCorp/HCP Terraform bot compromise).",
+    "fix": "Remove any encoding or printing of secrets. Pass secrets only via step env: blocks to vetted actions or CLIs, and inspect git history for unauthorized workflow commits."
   },
   {
     "id": "ci/self-hosted-runner",
@@ -1679,6 +1767,26 @@
     "fix": "Pin with == and manage upgrades with pip-tools or a bot, or commit a hash-pinned lock file."
   },
   {
+    "id": "dep/pypi-setup-exec-hook",
+    "name": "Python setup.py overrides install lifecycle hook",
+    "domain": "supply-chain",
+    "severity": "high",
+    "confidence": "firm",
+    "tier": "immediate",
+    "cwe": "CWE-829",
+    "owasp": "A08:2021",
+    "files": [
+      "**/setup.py"
+    ],
+    "match": {
+      "regex": "\\bcmdclass\\s*=\\s*\\{[^}]*([\"'])(?:install|develop|egg_info)\\1",
+      "not_regex": "^\\s*#"
+    },
+    "message": "setup.py overrides an install/develop/egg_info lifecycle hook via cmdclass",
+    "why": "Overriding install, develop, or egg_info in setup.py executes arbitrary Python code during package installation with developer or CI privileges. Compromised PyPI packages routinely hide credential-stealing payloads in cmdclass hooks.",
+    "fix": "Inspect the overridden command class for network calls, shell commands, or credential access. Prefer declarative pyproject.toml builds without custom install hooks."
+  },
+  {
     "id": "dep/wildcard-version",
     "name": "Dependency accepts any version",
     "domain": "supply-chain",
@@ -1858,6 +1966,7 @@
     "domain": "secrets",
     "severity": "critical",
     "confidence": "firm",
+    "tests": "report",
     "tier": "immediate",
     "cwe": "CWE-200",
     "owasp": "A01:2021",
@@ -2034,6 +2143,7 @@
     "domain": "secrets",
     "severity": "critical",
     "confidence": "firm",
+    "tests": "report",
     "tier": "immediate",
     "cwe": "CWE-552",
     "owasp": "A01:2021",
@@ -3313,7 +3423,7 @@
       "**/*.d.ts"
     ],
     "match": {
-      "regex": "\\b[a-zA-Z_$][\\w$]*(?:\\.(?:__proto__|constructor\\.prototype)|\\[[\"'](?:__proto__|constructor)[\"']\\](?:\\[[\"']prototype[\"']\\])?)(?:\\[[^\\]\\n]+\\])?\\s*=(?![=>])|\\b[a-zA-Z_$][\\w$]*(?:\\[(?:\\[[^\\]\\n]*\\]|[^\\]\\n])+\\]){2,}\\s*=(?![=>])|\\b[a-zA-Z_$][\\w$]*\\[[^\\]\\n]+\\]\\s*=(?![=>])\\s*(?:merge|deepMerge|clone|deepClone|deepCopy|extend)\\s*\\("
+      "regex": "\\b[a-zA-Z_$][\\w$]*(?:\\.(?:__proto__|constructor\\.prototype)|\\[[\"'](?:__proto__|constructor)[\"']\\](?:\\[[\"']prototype[\"']\\])?)(?:\\[[^\\]\\n]+\\])?\\s*=(?![=>])|\\b(?:target|dest|dst|obj|out|result|merged|current|cur|acc|base|config|cfg|opts|options|settings|state|payload|data|node|cursor)(?:\\[(?:\\[[^\\]\\n]*\\]|[^\\]\\n])+\\]){2,}\\s*=(?![=>])|\\b[a-zA-Z_$][\\w$]*(?:\\[(?:keys|path|parts|segments|props?)\\[[^\\]\\n]+\\]\\]){2,}\\s*=(?![=>])|\\b[a-zA-Z_$][\\w$]*\\[[^\\]\\n]+\\]\\s*=(?![=>])\\s*(?:merge|deepMerge|clone|deepClone|deepCopy|extend)\\s*\\("
     },
     "message": "Object properties merged recursively without prototype key filtering",
     "why": "Modifying object prototypes via __proto__ or constructor.prototype injects properties into all objects across the JavaScript runtime, leading to denial of service, authentication bypass, or remote code execution.",
@@ -3956,6 +4066,39 @@
     "message": "Pod mounts a path from the host filesystem",
     "why": "A hostPath mount crosses the isolation boundary. Depending on the path it can expose node credentials, other pods' data, or a writable location the kubelet will later execute from.",
     "fix": "Use a PersistentVolumeClaim, configMap, or emptyDir. Where hostPath is unavoidable, mount it readOnly and narrow the path."
+  },
+  {
+    "id": "k8s/ingress-nginx-auth-tls-collision",
+    "name": "Ingress NGINX auth-tls-secret contains dots vulnerable to name collision",
+    "domain": "infrastructure",
+    "severity": "high",
+    "confidence": "firm",
+    "tier": "immediate",
+    "cwe": "CWE-287",
+    "owasp": "A07:2021",
+    "files": [
+      "**/*.yaml",
+      "**/*.yml"
+    ],
+    "exclude": [
+      "**/.github/**"
+    ],
+    "parse": "yaml",
+    "assert": {
+      "all": [
+        {
+          "path": "kind",
+          "equals": "Ingress"
+        },
+        {
+          "path": "metadata.annotations[\"nginx.ingress.kubernetes.io/auth-tls-secret\"]",
+          "matches": "\\."
+        }
+      ]
+    },
+    "message": "Ingress NGINX auth-tls-secret contains a dot (.), risking client CA collision (CVE-2026-114638)",
+    "why": "Kubernetes Ingress NGINX normalizes dots to dashes when naming auth-tls-secret client CA bundles. A namespace or secret containing dots (such as team.alpha/ca) can collide with another host's dashed name (team-alpha/ca), merging CAs and bypassing strict per-host mTLS isolation (CVE-2026-114638).",
+    "fix": "Rename the namespace and auth-tls-secret to avoid dots (use hyphens only), and upgrade Ingress NGINX to a patched release."
   },
   {
     "id": "k8s/ingress-tls-missing",
@@ -6313,6 +6456,40 @@
     "message": "CloudTrail sets enable_log_file_validation = false",
     "why": "Without validation digests you cannot demonstrate that the audit trail was not edited after an incident.",
     "fix": "Set enable_log_file_validation = true."
+  },
+  {
+    "id": "terraform/module-unpinned-git",
+    "name": "Terraform git module source not pinned to a commit SHA",
+    "domain": "supply-chain",
+    "severity": "high",
+    "confidence": "firm",
+    "tier": "immediate",
+    "cwe": "CWE-829",
+    "owasp": "A08:2021",
+    "files": [
+      "**/*.tf"
+    ],
+    "parse": "hcl",
+    "for_each": "allBlocks[*]",
+    "assert": {
+      "all": [
+        {
+          "path": "type",
+          "equals": "module"
+        },
+        {
+          "path": "attrs.source",
+          "matches": "^(?:git::|github\\.com/|gitlab\\.com/)"
+        },
+        {
+          "path": "attrs.source",
+          "not_matches": "\\?ref=[0-9a-f]{40}(?:&|$)"
+        }
+      ]
+    },
+    "message": "Terraform module pulls from a git repository without pinning a full 40-character commit SHA",
+    "why": "A git module source with no ref or a mutable branch/tag ref can change silently if the upstream repository or bot account is compromised, running arbitrary provider or local-exec code during terraform plan/apply.",
+    "fix": "Append ?ref=<40-character-commit-sha> to the module source URL, or consume a version-pinned registry module verified via review."
   },
   {
     "id": "terraform/open-ingress",

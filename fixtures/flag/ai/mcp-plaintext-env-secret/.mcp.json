@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "svc-a": {
+      "command": "node",
+      "args": ["server.js"],
+      "env": {
+        "OPENAI_API_KEY": "literal-openai-placeholder-value-1",
+        "ANTHROPIC_API_KEY": "literal-anthropic-placeholder-value-2",
+        "GITHUB_TOKEN": "literal-github-placeholder-value-3",
+        "GEMINI_API_KEY": "literal-gemini-placeholder-value-4"
+      }
+    }
+  }
+}

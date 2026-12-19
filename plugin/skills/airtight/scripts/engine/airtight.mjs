@@ -7372,8 +7372,8 @@ var require_dist = __commonJS({
 
 // engine/src/cli.mjs
 import { execFileSync as execFileSync3 } from "node:child_process";
-import { readFileSync as readFileSync26, realpathSync as realpathSync2, statSync as statSync16, readdirSync as readdirSync9, existsSync as existsSync18, mkdirSync as mkdirSync8, writeFileSync as writeFileSync10 } from "node:fs";
-import { dirname as dirname13, join as join23, resolve as resolve17 } from "node:path";
+import { readFileSync as readFileSync27, realpathSync as realpathSync2, statSync as statSync17, readdirSync as readdirSync10, existsSync as existsSync18, mkdirSync as mkdirSync8, writeFileSync as writeFileSync10 } from "node:fs";
+import { dirname as dirname13, join as join24, resolve as resolve18 } from "node:path";
 import { fileURLToPath as fileURLToPath4, pathToFileURL } from "node:url";
 
 // engine/src/findings.mjs
@@ -7459,17 +7459,18 @@ function hit(value, line) {
 }
 
 // engine/src/match/path.mjs
-var SEGMENT = /([^.[\]]+)|\[(\*|\d+)\]/g;
+var SEGMENT = /\["([^"]+)"\]|([^.[\]]+)|\[(\*|\d+)\]/g;
 function parsePath(path) {
   const segs = [];
   SEGMENT.lastIndex = 0;
   let m;
   while ((m = SEGMENT.exec(path)) !== null) {
-    if (m[1] !== void 0) {
-      if (m[1] === "**") segs.push({ deep: true });
-      else if (m[1] === "*") segs.push({ wildcard: true });
-      else segs.push({ key: m[1] });
-    } else segs.push(m[2] === "*" ? { wildcard: true } : { index: Number(m[2]) });
+    if (m[1] !== void 0) segs.push({ key: m[1] });
+    else if (m[2] !== void 0) {
+      if (m[2] === "**") segs.push({ deep: true });
+      else if (m[2] === "*") segs.push({ wildcard: true });
+      else segs.push({ key: m[2] });
+    } else segs.push(m[3] === "*" ? { wildcard: true } : { index: Number(m[3]) });
   }
   return segs;
 }
@@ -10174,7 +10175,7 @@ var LOCKFILE_FILENAMES = /* @__PURE__ */ new Set([
 ]);
 function detectLockfiles(root) {
   const found = [];
-  function walk5(dir) {
+  function walk6(dir) {
     let entries;
     try {
       entries = readdirSync3(dir, { withFileTypes: true });
@@ -10184,7 +10185,7 @@ function detectLockfiles(root) {
     for (const entry of entries) {
       if (entry.isDirectory()) {
         if (SKIP_DIRS2.has(entry.name)) continue;
-        walk5(join4(dir, entry.name));
+        walk6(join4(dir, entry.name));
       } else if (entry.isFile()) {
         if (LOCKFILE_FILENAMES.has(entry.name) || isRequirementsName(entry.name)) {
           found.push(join4(dir, entry.name));
@@ -10192,7 +10193,7 @@ function detectLockfiles(root) {
       }
     }
   }
-  walk5(resolve3(root));
+  walk6(resolve3(root));
   return found;
 }
 function detectLockfilesIn(paths, root = process.cwd()) {
@@ -10223,7 +10224,7 @@ var UNSUPPORTED = /* @__PURE__ */ new Map([
 function detectUncovered(paths, root = process.cwd()) {
   const out = [];
   const seen = /* @__PURE__ */ new Set();
-  function walk5(dir, locked) {
+  function walk6(dir, locked) {
     let entries;
     try {
       entries = readdirSync3(dir, { withFileTypes: true });
@@ -10234,7 +10235,7 @@ function detectUncovered(paths, root = process.cwd()) {
     const here = locked || ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"].some((n) => names.has(n));
     for (const entry of entries) {
       if (entry.isDirectory()) {
-        if (!SKIP_DIRS2.has(entry.name)) walk5(join4(dir, entry.name), here);
+        if (!SKIP_DIRS2.has(entry.name)) walk6(join4(dir, entry.name), here);
       } else if (entry.isFile()) {
         const eco = UNSUPPORTED.get(entry.name);
         const file = join4(dir, entry.name);
@@ -10251,7 +10252,7 @@ function detectUncovered(paths, root = process.cwd()) {
   for (const p of paths) {
     const abs = resolve3(root, p);
     try {
-      if (statSync3(abs).isDirectory()) walk5(abs, false);
+      if (statSync3(abs).isDirectory()) walk6(abs, false);
     } catch {
     }
   }
@@ -12782,6 +12783,62 @@ var FIXERS = {
       );
       return next !== content ? next : null;
     }
+  },
+  "k8s/allow-privilege-escalation": {
+    name: "Disable allowPrivilegeEscalation in Kubernetes securityContext",
+    fix(content) {
+      const next = content.replace(/^([ \t]*allowPrivilegeEscalation:\s*)true\b/gm, "$1false");
+      return next !== content ? next : null;
+    }
+  },
+  "k8s/privileged-container": {
+    name: "Disable privileged mode in Kubernetes container securityContext",
+    fix(content) {
+      const next = content.replace(/^([ \t]*privileged:\s*)true\b/gm, "$1false");
+      return next !== content ? next : null;
+    }
+  },
+  "k8s/writable-root-filesystem": {
+    name: "Enable readOnlyRootFilesystem in Kubernetes securityContext",
+    fix(content) {
+      const next = content.replace(/^([ \t]*readOnlyRootFilesystem:\s*)false\b/gm, "$1true");
+      return next !== content ? next : null;
+    }
+  },
+  "terraform/rds-unencrypted": {
+    name: "Enable RDS/Aurora storage encryption (storage_encrypted = true)",
+    fix(content) {
+      const next = content.replace(/^([ \t]*storage_encrypted\s*=\s*)false\b/gm, "$1true");
+      return next !== content ? next : null;
+    }
+  },
+  "terraform/ebs-unencrypted": {
+    name: "Enable EBS volume encryption (encrypted = true)",
+    fix(content) {
+      const next = content.replace(/^([ \t]*encrypted\s*=\s*)false\b/gm, "$1true");
+      return next !== content ? next : null;
+    }
+  },
+  "terraform/kms-rotation-disabled": {
+    name: "Enable KMS key rotation (enable_key_rotation = true)",
+    fix(content) {
+      const next = content.replace(/^([ \t]*enable_key_rotation\s*=\s*)false\b/gm, "$1true");
+      return next !== content ? next : null;
+    }
+  },
+  "terraform/rds-publicly-accessible": {
+    name: "Disable public accessibility on RDS/Redshift (publicly_accessible = false)",
+    fix(content) {
+      const next = content.replace(/^([ \t]*publicly_accessible\s*=\s*)true\b/gm, "$1false");
+      return next !== content ? next : null;
+    }
+  },
+  "rust/tls-insecure-skip-verify": {
+    name: "Enable TLS certificate verification in Rust (danger_accept_invalid_certs(false))",
+    fix(content) {
+      const next = content.replace(/\bdanger_accept_invalid_certs\s*\(\s*true\s*\)/g, "danger_accept_invalid_certs(false)");
+      return next !== content ? next : null;
+    }
   }
 };
 function generateUnifiedDiff(filePath, oldContent, newContent) {
@@ -12985,14 +13042,15 @@ function applyFixes(targetPaths = ["."], {
 
 // engine/src/mcp.mjs
 import { createInterface } from "node:readline";
-import { readFileSync as readFileSync20, existsSync as existsSync13 } from "node:fs";
-import { dirname as dirname9, join as join18, resolve as resolve14 } from "node:path";
+import { readFileSync as readFileSync21, existsSync as existsSync13 } from "node:fs";
+import { dirname as dirname9, join as join19, resolve as resolve15 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // engine/src/controls.mjs
 import { readFileSync as readFileSync10, existsSync as existsSync6 } from "node:fs";
 import { join as join9 } from "node:path";
 var CONTROLS_PATH = ".airtight/controls.json";
+var WATCH_STATE_PATH = ".airtight/watch-state.json";
 function loadControls(root) {
   const path = join9(root, CONTROLS_PATH);
   if (!existsSync6(path)) return { schemaVersion: 1, controls: [] };
@@ -13069,11 +13127,46 @@ function frameworksIn(controls) {
   for (const c of controls) for (const f of Object.keys(c.frameworks ?? {})) out.add(f);
   return [...out].sort();
 }
-function exportControls(root, { format = "json", framework = "all", findings = [], rules = [] } = {}) {
+function summarizeWatchState(root) {
+  const path = join9(root, WATCH_STATE_PATH);
+  if (!existsSync6(path)) return null;
+  try {
+    const state = JSON.parse(readFileSync10(path, "utf8"));
+    if (!state || typeof state.targets !== "object" || !state.targets) return null;
+    let total = 0;
+    let kev = 0;
+    let critical = 0;
+    let high = 0;
+    let noFix = 0;
+    for (const target of Object.values(state.targets)) {
+      const advs = target?.advisories || {};
+      for (const a of Object.values(advs)) {
+        total += 1;
+        if (a?.kev) kev += 1;
+        if (a?.severity === "critical") critical += 1;
+        else if (a?.severity === "high") high += 1;
+        if (!a?.fixedIn && !String(a?.advisory || "").startsWith("lifecycle:")) noFix += 1;
+      }
+    }
+    return {
+      updatedAt: state.updatedAt || null,
+      targets: Object.keys(state.targets).length,
+      trackedAdvisories: total,
+      kev,
+      critical,
+      high,
+      noFix
+    };
+  } catch {
+    return null;
+  }
+}
+function exportControls(root, { format = "json", framework = "all", findings = [], rules = [], watchSummary } = {}) {
   const loaded = loadControls(root);
   const knownRuleIds = new Set(rules.map((r) => r.id));
   const verified = verifyControls(loaded.controls, findings, knownRuleIds);
   const byId = new Map(verified.map((v) => [v.id, v]));
+  const watch = watchSummary === void 0 ? summarizeWatchState(root) : watchSummary;
   let availableFrameworks = frameworksIn(loaded.controls);
   if (framework !== "all") {
     availableFrameworks = availableFrameworks.filter((f) => f.toLowerCase() === framework.toLowerCase());
@@ -13105,7 +13198,8 @@ function exportControls(root, { format = "json", framework = "all", findings = [
         failures: v?.failures ?? []
       };
     }),
-    frameworkCoverage: frameworkReports
+    frameworkCoverage: frameworkReports,
+    ...watch ? { watchSummary: watch } : {}
   };
   if (format === "json") {
     return JSON.stringify(exportData, null, 2);
@@ -13137,6 +13231,12 @@ function exportControls(root, { format = "json", framework = "all", findings = [
     `- Holding (Verified in Code): ${exportData.summary.holding}`,
     `- Failing: ${exportData.summary.failing}`,
     `- Unverifiable: ${exportData.summary.unverifiable}`,
+    ...watch ? [
+      "",
+      "## Dependency Watch Snapshot",
+      `- Last run: ${watch.updatedAt || "unknown"} (${watch.targets} target(s))`,
+      `- Tracked advisories: ${watch.trackedAdvisories} (${watch.critical} critical, ${watch.high} high, ${watch.kev} KEV, ${watch.noFix} no fix)`
+    ] : [],
     "",
     "## Control Evidence",
     "| Control ID | Name | Status | Verdict | Verification |",
@@ -14266,8 +14366,8 @@ function renderGuideCompact(guide) {
 }
 
 // engine/src/watch.mjs
-import { existsSync as existsSync12, mkdirSync as mkdirSync5, readFileSync as readFileSync19, statSync as statSync12, writeFileSync as writeFileSync7 } from "node:fs";
-import { basename as basename6, dirname as dirname8, join as join17, relative as relative12, resolve as resolve13 } from "node:path";
+import { existsSync as existsSync12, mkdirSync as mkdirSync5, readFileSync as readFileSync20, statSync as statSync13, writeFileSync as writeFileSync7 } from "node:fs";
+import { basename as basename6, dirname as dirname8, join as join18, relative as relative13, resolve as resolve14 } from "node:path";
 
 // engine/src/enrich.mjs
 import { existsSync as existsSync9, mkdirSync as mkdirSync3, readFileSync as readFileSync14, writeFileSync as writeFileSync5 } from "node:fs";
@@ -14793,7 +14893,7 @@ function isInfraTsPath(name, relPath) {
 }
 var walkFiles2 = (root) => {
   const out = [];
-  const walk5 = (dir) => {
+  const walk6 = (dir) => {
     let entries;
     try {
       entries = readdirSync6(dir, { withFileTypes: true });
@@ -14802,11 +14902,11 @@ var walkFiles2 = (root) => {
     }
     for (const e of entries) {
       if (e.isDirectory()) {
-        if (!SKIP_DIRS2.has(e.name)) walk5(join13(dir, e.name));
+        if (!SKIP_DIRS2.has(e.name)) walk6(join13(dir, e.name));
       } else if (e.isFile()) out.push(join13(dir, e.name));
     }
   };
-  walk5(root);
+  walk6(root);
   return out;
 };
 var read = (f) => {
@@ -15603,7 +15703,7 @@ function buildImportIndex(rootDir, { maxFiles = MAX_FILES } = {}) {
   };
   let filesScanned = 0;
   let truncated = false;
-  function walk5(dir) {
+  function walk6(dir) {
     if (truncated) return;
     let entries;
     try {
@@ -15615,7 +15715,7 @@ function buildImportIndex(rootDir, { maxFiles = MAX_FILES } = {}) {
       if (truncated) return;
       if (entry.isDirectory()) {
         if (SKIP_DIRS2.has(entry.name)) continue;
-        walk5(join16(dir, entry.name));
+        walk6(join16(dir, entry.name));
         continue;
       }
       if (!entry.isFile()) continue;
@@ -15652,7 +15752,7 @@ function buildImportIndex(rootDir, { maxFiles = MAX_FILES } = {}) {
       else if (lang === "cs") extractCsImports(text, rel, isTest, hits);
     }
   }
-  walk5(absRoot);
+  walk6(absRoot);
   return { root: absRoot, filesScanned, truncated, hits };
 }
 function lookupHit(index, ecosystem, name) {
@@ -15780,6 +15880,317 @@ function classifyReachability(index, { ecosystem, name, direct }) {
   };
 }
 
+// engine/src/pin-watch.mjs
+var import_yaml4 = __toESM(require_dist(), 1);
+import { readdirSync as readdirSync9, readFileSync as readFileSync19, statSync as statSync12 } from "node:fs";
+import { join as join17, relative as relative12, resolve as resolve13 } from "node:path";
+var MAX_BYTES2 = 512 * 1024;
+var SHA40 = /^[0-9a-f]{40}$/i;
+function walk5(dir, out, skipSet) {
+  let entries;
+  try {
+    entries = readdirSync9(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const e of entries) {
+    if (e.isDirectory()) {
+      if (skipSet.has(e.name)) continue;
+      walk5(join17(dir, e.name), out, skipSet);
+    } else if (e.isFile()) {
+      out.push(join17(dir, e.name));
+    }
+  }
+}
+function readSafe(file) {
+  try {
+    return statSync12(file).size > MAX_BYTES2 ? null : readFileSync19(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+function scanTerraformPins(tfFiles, rootDir, lockDirs, findings) {
+  let providerCount = 0;
+  let moduleCount = 0;
+  for (const file of tfFiles) {
+    const raw = readSafe(file);
+    if (!raw) continue;
+    const rel = relative12(rootDir, file).replace(/\\/g, "/");
+    const blocks = parseBlocks(raw);
+    for (const b of blocks) {
+      if (b.type !== "module") continue;
+      const srcAttr = b.attrs.get("source");
+      if (!srcAttr) continue;
+      const source = srcAttr.raw.replace(/^"|"$/g, "").trim();
+      if (/^\.\.?\//.test(source)) continue;
+      moduleCount += 1;
+      if (/^(?:git::|github\.com\/|gitlab\.com\/|bitbucket\.org\/)/.test(source)) {
+        const refMatch = source.match(/[?&]ref=([^&#]+)/);
+        if (!refMatch) {
+          findings.push({
+            kind: "terraform-module",
+            name: b.labels[0] || source,
+            ref: source,
+            issue: "unpinned-git",
+            severity: "high",
+            file: rel,
+            line: srcAttr.line,
+            fix: "Append ?ref=<40-char-commit-sha> to the module source."
+          });
+        } else if (!SHA40.test(refMatch[1])) {
+          findings.push({
+            kind: "terraform-module",
+            name: b.labels[0] || source,
+            ref: `${source}`,
+            issue: "mutable-git-ref",
+            severity: "high",
+            file: rel,
+            line: srcAttr.line,
+            fix: `Pin ref=${refMatch[1]} to a full 40-character commit SHA.`
+          });
+        }
+        continue;
+      }
+      const verAttr = b.attrs.get("version");
+      if (!verAttr) {
+        findings.push({
+          kind: "terraform-module",
+          name: b.labels[0] || source,
+          ref: source,
+          issue: "missing-version",
+          severity: "medium",
+          file: rel,
+          line: srcAttr.line,
+          fix: 'Add an explicit version constraint (e.g. version = "5.8.1" or "~> 5.8").'
+        });
+      } else {
+        const ver = verAttr.raw.replace(/^"|"$/g, "").trim();
+        if (/^(?:\*|>=)/.test(ver) && !/,/.test(ver)) {
+          findings.push({
+            kind: "terraform-module",
+            name: b.labels[0] || source,
+            ref: `${source} (${ver})`,
+            issue: "unbounded-version",
+            severity: "medium",
+            file: rel,
+            line: verAttr.line,
+            fix: `Bound version constraint "${ver}" (use exact or "~> X.Y").`
+          });
+        }
+      }
+    }
+    const clean = stripComments(raw);
+    const lines = clean.split("\n");
+    let inTf = false;
+    let inReqProv = false;
+    let tfDepth = 0;
+    let rpDepth = 0;
+    let provName = null;
+    let provLine = 0;
+    let provBody = "";
+    let provDepth = 0;
+    let hasRequiredProvidersInDir = false;
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (!inTf && /^\s*terraform\s*\{/.test(line)) {
+        inTf = true;
+        tfDepth = 1;
+        continue;
+      }
+      if (!inTf) continue;
+      if (inReqProv && provName) {
+        provBody += `${line}
+`;
+        const delta2 = (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+        provDepth += delta2;
+        if (provDepth <= 0) {
+          providerCount += 1;
+          const verM = provBody.match(/\bversion\s*=\s*"([^"]+)"/);
+          if (!verM) {
+            findings.push({
+              kind: "terraform-provider",
+              name: provName,
+              ref: provName,
+              issue: "missing-version",
+              severity: "medium",
+              file: rel,
+              line: provLine,
+              fix: `Pin provider "${provName}" with a version constraint and commit .terraform.lock.hcl.`
+            });
+          } else if (/^(?:\*|>=)/.test(verM[1].trim()) && !/,/.test(verM[1])) {
+            findings.push({
+              kind: "terraform-provider",
+              name: provName,
+              ref: `${provName} (${verM[1].trim()})`,
+              issue: "unbounded-version",
+              severity: "low",
+              file: rel,
+              line: provLine,
+              fix: `Tighten provider "${provName}" constraint "${verM[1].trim()}" (e.g. "~> X.Y").`
+            });
+          }
+          provName = null;
+          provBody = "";
+        }
+        continue;
+      }
+      if (!inReqProv && /^\s*required_providers\s*\{/.test(line)) {
+        inReqProv = true;
+        hasRequiredProvidersInDir = true;
+        rpDepth = 1;
+        continue;
+      }
+      if (inReqProv) {
+        const startProv = line.match(/^\s*([A-Za-z0-9_-]+)\s*=\s*\{/);
+        if (startProv) {
+          provName = startProv[1];
+          provLine = i + 1;
+          provBody = `${line}
+`;
+          provDepth = (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+          if (provDepth <= 0) {
+            providerCount += 1;
+            const verM = provBody.match(/\bversion\s*=\s*"([^"]+)"/);
+            if (!verM) {
+              findings.push({
+                kind: "terraform-provider",
+                name: provName,
+                ref: provName,
+                issue: "missing-version",
+                severity: "medium",
+                file: rel,
+                line: provLine,
+                fix: `Pin provider "${provName}" with a version constraint and commit .terraform.lock.hcl.`
+              });
+            }
+            provName = null;
+            provBody = "";
+          }
+          continue;
+        }
+        const delta2 = (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+        rpDepth += delta2;
+        if (rpDepth <= 0) inReqProv = false;
+        continue;
+      }
+      const delta = (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+      tfDepth += delta;
+      if (tfDepth <= 0) inTf = false;
+    }
+    if (hasRequiredProvidersInDir) {
+      const dir = file.slice(0, Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")));
+      if (!lockDirs.has(dir)) {
+        lockDirs.add(`MISSING:${dir}`);
+        findings.push({
+          kind: "terraform-provider",
+          name: ".terraform.lock.hcl",
+          ref: rel,
+          issue: "missing-lockfile",
+          severity: "medium",
+          file: rel,
+          line: 1,
+          fix: "Run `terraform init` and commit `.terraform.lock.hcl` to pin provider checksums."
+        });
+      }
+    }
+  }
+  return { providers: providerCount, modules: moduleCount };
+}
+function scanWorkflowPins(wfFiles, rootDir, findings) {
+  let actionCount = 0;
+  for (const file of wfFiles) {
+    const raw = readSafe(file);
+    if (!raw) continue;
+    const rel = relative12(rootDir, file).replace(/\\/g, "/");
+    let doc;
+    try {
+      doc = (0, import_yaml4.parse)(raw);
+    } catch {
+      continue;
+    }
+    if (!doc || typeof doc !== "object" || !doc.jobs || typeof doc.jobs !== "object") continue;
+    const rawLines = raw.split("\n");
+    const findLine = (needle) => {
+      const idx = rawLines.findIndex((l) => l.includes(needle));
+      return idx >= 0 ? idx + 1 : 1;
+    };
+    for (const [jobName, job] of Object.entries(doc.jobs)) {
+      if (!job || typeof job !== "object") continue;
+      if (typeof job.uses === "string" && !job.uses.startsWith("./")) {
+        actionCount += 1;
+        const at = job.uses.lastIndexOf("@");
+        const ref = at >= 0 ? job.uses.slice(at + 1) : "";
+        if (!SHA40.test(ref)) {
+          findings.push({
+            kind: "github-workflow",
+            name: jobName,
+            ref: job.uses,
+            issue: "mutable-ref",
+            severity: "high",
+            file: rel,
+            line: findLine(job.uses),
+            fix: "Pin reusable workflow call to a full 40-character commit SHA."
+          });
+        }
+      }
+      if (!Array.isArray(job.steps)) continue;
+      for (const step of job.steps) {
+        if (!step || typeof step.uses !== "string") continue;
+        if (step.uses.startsWith("./") || step.uses.startsWith("docker://")) continue;
+        actionCount += 1;
+        const at = step.uses.lastIndexOf("@");
+        const ref = at >= 0 ? step.uses.slice(at + 1) : "";
+        if (!SHA40.test(ref)) {
+          const firstParty = /^(?:actions|github)\//.test(step.uses);
+          findings.push({
+            kind: "github-action",
+            name: step.uses.split("@")[0],
+            ref: step.uses,
+            issue: "mutable-ref",
+            severity: firstParty ? "medium" : "high",
+            file: rel,
+            line: findLine(step.uses),
+            fix: `Pin "${step.uses}" to a full 40-character commit SHA.`
+          });
+        }
+      }
+    }
+  }
+  return { actions: actionCount };
+}
+function scanPins(rootDir) {
+  const absRoot = resolve13(rootDir);
+  const skipForWalk = /* @__PURE__ */ new Set([...SKIP_DIRS2]);
+  skipForWalk.delete(".github");
+  const allFiles = [];
+  walk5(absRoot, allFiles, skipForWalk);
+  const tfFiles = [];
+  const wfFiles = [];
+  const lockDirs = /* @__PURE__ */ new Set();
+  for (const f of allFiles) {
+    const norm = f.replace(/\\/g, "/");
+    if (norm.endsWith(".terraform.lock.hcl")) {
+      lockDirs.add(f.slice(0, Math.max(f.lastIndexOf("/"), f.lastIndexOf("\\"))));
+    } else if (norm.endsWith(".tf")) {
+      tfFiles.push(f);
+    } else if (/\/\.github\/workflows\/[^/]+\.ya?ml$/i.test(norm)) {
+      wfFiles.push(f);
+    }
+  }
+  const findings = [];
+  const tf = scanTerraformPins(tfFiles, absRoot, lockDirs, findings);
+  const wf = scanWorkflowPins(wfFiles, absRoot, findings);
+  return {
+    findings,
+    coverage: {
+      providers: tf.providers,
+      modules: tf.modules,
+      actions: wf.actions,
+      issues: findings.length
+    }
+  };
+}
+
 // engine/src/watch.mjs
 var WATCH_SCHEMA = "airtight.watch/1";
 var DEFAULT_STATE_PATH = ".airtight/watch-state.json";
@@ -15789,7 +16200,7 @@ var DAY_MS = 24 * 60 * 60 * 1e3;
 var NOT_COVERED = [
   "CVEs in container base images and OS packages: image and service versions are checked for end-of-life and patch lag only, not matched to CVEs",
   "CVEs in managed services (RDS/Aurora, OpenSearch, EKS): lifecycle only; the provider patches the service itself",
-  "Terraform provider and module version pins, and GitHub Actions versions",
+  "Terraform provider/module and GitHub Actions CVEs: checked for version/SHA pinning and .terraform.lock.hcl hygiene only, not matched to CVEs",
   "Helm chart contents, CDK and CloudFormation-generated infrastructure, and images whose name this tool does not map to an end-of-life product",
   "Reachability: import-level presence only (imported-prod, imported-test-only, transitive-only, not-imported, or unknown); no call-graph analysis is performed",
   "Live exposure: exposure comes from infrastructure files in the repo (or --exposure, or .airtight/assets.json), at repo level, and is never checked against what is actually reachable now"
@@ -15844,7 +16255,7 @@ function componentsFromSbom(text) {
 }
 function readJson(file) {
   try {
-    return JSON.parse(readFileSync19(file, "utf8"));
+    return JSON.parse(readFileSync20(file, "utf8"));
   } catch {
     return null;
   }
@@ -15852,7 +16263,7 @@ function readJson(file) {
 function tagDependencies(lockfile, deps) {
   const name = basename6(lockfile);
   if (deps.length && deps[0].ecosystem === "npm" && name !== "requirements.txt") {
-    const pkg = readJson(join17(dirname8(lockfile), "package.json"));
+    const pkg = readJson(join18(dirname8(lockfile), "package.json"));
     if (!pkg) return deps;
     const prod = /* @__PURE__ */ new Set([
       ...Object.keys(pkg.dependencies || {}),
@@ -15879,9 +16290,9 @@ function normalizeExposure(v) {
   return "unknown";
 }
 function labelFor(path, root, taken) {
-  const abs = resolve13(root, path);
+  const abs = resolve14(root, path);
   let label = basename6(abs) || "root";
-  if (taken.has(label)) label = relative12(root, abs) || label;
+  if (taken.has(label)) label = relative13(root, abs) || label;
   taken.add(label);
   return label;
 }
@@ -15890,7 +16301,7 @@ function buildInventory({ paths = [], components = [], sboms = [], root = proces
   const taken = /* @__PURE__ */ new Set();
   const warnings = [];
   for (const p of paths) {
-    const abs = resolve13(root, p);
+    const abs = resolve14(root, p);
     if (!existsSync12(abs)) {
       warnings.push(`path not found: ${p}`);
       continue;
@@ -15901,25 +16312,25 @@ function buildInventory({ paths = [], components = [], sboms = [], root = proces
     for (const lf of lockfiles) {
       let parsed;
       try {
-        parsed = parseLockfile(lf, readFileSync19(lf, "utf8"));
+        parsed = parseLockfile(lf, readFileSync20(lf, "utf8"));
       } catch (err) {
-        warnings.push(`could not read ${relative12(root, lf)}: ${err.message}`);
+        warnings.push(`could not read ${relative13(root, lf)}: ${err.message}`);
         continue;
       }
       const got = parsed?.dependencies || [];
       if (got.length === 0) {
-        emptyLockfiles.push({ file: relative12(abs, lf).replace(/\\/g, "/"), ecosystem: basename6(lf), reason: "unparsed" });
+        emptyLockfiles.push({ file: relative13(abs, lf).replace(/\\/g, "/"), ecosystem: basename6(lf), reason: "unparsed" });
       }
       deps.push(...tagDependencies(lf, got));
     }
     targets.push({
       label: labelFor(p, root, taken),
-      path: relative12(root, abs) || ".",
+      path: relative13(root, abs) || ".",
       abs,
-      lockfiles: lockfiles.map((f) => relative12(abs, f).replace(/\\/g, "/") || basename6(f)),
+      lockfiles: lockfiles.map((f) => relative13(abs, f).replace(/\\/g, "/") || basename6(f)),
       deps,
       uncovered: [
-        ...detectUncovered([abs], root).map((u) => ({ ...u, file: relative12(abs, u.file).replace(/\\/g, "/") })),
+        ...detectUncovered([abs], root).map((u) => ({ ...u, file: relative13(abs, u.file).replace(/\\/g, "/") })),
         ...emptyLockfiles
       ]
     });
@@ -15932,7 +16343,7 @@ function buildInventory({ paths = [], components = [], sboms = [], root = proces
   }
   for (const file of sboms) {
     try {
-      for (const c of componentsFromSbom(readFileSync19(resolve13(root, file), "utf8"))) {
+      for (const c of componentsFromSbom(readFileSync20(resolve14(root, file), "utf8"))) {
         manual.push({ ...c, lockfile: `sbom:${basename6(file)}` });
       }
     } catch (err) {
@@ -16000,7 +16411,7 @@ var dateOnly = (ms) => new Date(ms).toISOString().slice(0, 10);
 function loadState(file) {
   try {
     if (file && existsSync12(file)) {
-      const d = JSON.parse(readFileSync19(file, "utf8"));
+      const d = JSON.parse(readFileSync20(file, "utf8"));
       if (d && d.targets && typeof d.targets === "object") return d;
     }
   } catch {
@@ -16062,7 +16473,7 @@ async function runWatch(opts = {}) {
   const nowMs = (opts.now || Date.now)();
   const explicitExposure = opts.exposure !== void 0 && opts.exposure !== null && opts.exposure !== "";
   const maxAgeMs = opts.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
-  const cacheDir = opts.cacheDir || join17(root, ".airtight", "cache");
+  const cacheDir = opts.cacheDir || join18(root, ".airtight", "cache");
   const { targets, warnings } = buildInventory({
     paths: opts.paths || [],
     components: opts.components || [],
@@ -16087,7 +16498,7 @@ async function runWatch(opts = {}) {
     for (const t of targets) {
       if (t.label === "components") continue;
       const inf = extractComponents(t.abs);
-      inf.components.push(...componentsFromDependencies(t.deps, (f) => relative12(t.abs, f).replace(/\\/g, "/")));
+      inf.components.push(...componentsFromDependencies(t.deps, (f) => relative13(t.abs, f).replace(/\\/g, "/")));
       infra.set(t.label, inf);
     }
   }
@@ -16099,6 +16510,20 @@ async function runWatch(opts = {}) {
       importIndexes.set(t.label, buildImportIndex(t.abs));
     }
   }
+  const pinsOn = opts.pins !== false;
+  const pinFindings = [];
+  const pinCoverage = { enabled: pinsOn, providers: 0, modules: 0, actions: 0, issues: 0 };
+  if (pinsOn) {
+    for (const t of targets) {
+      if (t.path === "(declared)") continue;
+      const res = scanPins(t.abs);
+      pinCoverage.providers += res.coverage.providers;
+      pinCoverage.modules += res.coverage.modules;
+      pinCoverage.actions += res.coverage.actions;
+      pinCoverage.issues += res.coverage.issues;
+      for (const pf of res.findings) pinFindings.push({ target: t.label, ...pf });
+    }
+  }
   const products = [...infra.values()].flatMap((i) => i.components.map((c) => c.product));
   const eol = inventoryOn && products.length ? await lookupEol(products, {
     cacheDir,
@@ -16107,7 +16532,7 @@ async function runWatch(opts = {}) {
     fetchImpl: opts.fetchImpl,
     now: opts.now
   }) : { cycles: /* @__PURE__ */ new Map(), status: { complete: true, unavailable: [], unknownProducts: [], errors: [], oldestFetchedAt: null } };
-  const statePath = opts.statePath === null ? null : resolve13(root, opts.statePath || DEFAULT_STATE_PATH);
+  const statePath = opts.statePath === null ? null : resolve14(root, opts.statePath || DEFAULT_STATE_PATH);
   const prevState = statePath ? loadState(statePath) : null;
   const firstRun = !prevState;
   const raw = [];
@@ -16204,7 +16629,7 @@ async function runWatch(opts = {}) {
   const firstSeenMs = /* @__PURE__ */ new Map();
   const merged = /* @__PURE__ */ new Map();
   for (const { target, adv } of raw) {
-    const lockRel = adv.targetRelative || adv.file.startsWith("components") || adv.file.startsWith("sbom:") ? adv.file : relative12(target.abs, resolve13(process.cwd(), adv.file)).replace(/\\/g, "/") || adv.file;
+    const lockRel = adv.targetRelative || adv.file.startsWith("components") || adv.file.startsWith("sbom:") ? adv.file : relative13(target.abs, resolve14(process.cwd(), adv.file)).replace(/\\/g, "/") || adv.file;
     const key = `${target.label}|${adv.package.ecosystem}:${adv.package.name}@${adv.package.version}|${adv.advisory}`;
     if (!merged.has(key)) merged.set(key, { target, adv, key, locations: /* @__PURE__ */ new Set() });
     merged.get(key).locations.add(lockRel);
@@ -16241,6 +16666,9 @@ async function runWatch(opts = {}) {
       name: adv.package.name,
       direct: adv.direct ?? null
     }) : { status: "unknown", evidence: null, note: "import-level reachability skipped (--no-reachability)" };
+    const exposureWindowDays = Math.max(0, Math.floor((nowMs - firstSeen) / DAY_MS));
+    const overdue2 = nowMs > dueMs;
+    const forensicTriageRequired = Boolean(signals.kev && (overdue2 || signals.exposure === "internet-facing"));
     return {
       key,
       kind: adv.kind || "advisory",
@@ -16265,6 +16693,8 @@ async function runWatch(opts = {}) {
       kev: signals.kev,
       kevDueDate: kevEntry?.dueDate || null,
       ransomware: Boolean(kevEntry?.ransomware),
+      exposureWindowDays,
+      forensicTriageRequired,
       reachable: reach.status,
       reachableEvidence: reach.evidence,
       reachableNote: reach.note,
@@ -16278,7 +16708,7 @@ async function runWatch(opts = {}) {
       reasons,
       firstSeen: dateOnly(firstSeen),
       dueDate: dateOnly(dueMs),
-      overdue: nowMs > dueMs,
+      overdue: overdue2,
       status: status2,
       worsened
     };
@@ -16381,6 +16811,49 @@ async function runWatch(opts = {}) {
     m[f(x)] = (m[f(x)] || 0) + 1;
     return m;
   }, {});
+  const kevItems = items.filter((i) => i.kev);
+  const bod2604 = {
+    kevTotal: kevItems.length,
+    kevOverdue: kevItems.filter((i) => i.overdue).length,
+    forensicTriageRequired: kevItems.filter((i) => i.forensicTriageRequired).length,
+    maxExposureWindowDays: kevItems.reduce((m, i) => Math.max(m, i.exposureWindowDays || 0), 0),
+    compliant: kevItems.every((i) => !i.overdue)
+  };
+  const completeTargets = targetReports.filter((t) => t.coverage.complete).length;
+  const concMap = /* @__PURE__ */ new Map();
+  const trackConc = (kind, name, targetLabel, severity) => {
+    const k = `${kind}:${name}`;
+    let entry = concMap.get(k);
+    if (!entry) {
+      entry = { kind, name, targets: /* @__PURE__ */ new Set(), severity };
+      concMap.set(k, entry);
+    }
+    entry.targets.add(targetLabel);
+    if (SEV_RANK2[severity] < SEV_RANK2[entry.severity]) entry.severity = severity;
+  };
+  for (const it of items) {
+    trackConc(it.kind === "lifecycle" ? "component" : it.package.ecosystem, it.package.name, it.target, it.severity);
+  }
+  for (const pf of pinFindings) {
+    trackConc(pf.kind, pf.name, pf.target, pf.severity);
+  }
+  const sharedRisks = [...concMap.values()].filter((e) => e.targets.size >= 2).map((e) => ({
+    kind: e.kind,
+    name: e.name,
+    targetCount: e.targets.size,
+    targets: [...e.targets].sort(),
+    severity: e.severity
+  })).sort((a, b) => b.targetCount - a.targetCount || SEV_RANK2[a.severity] - SEV_RANK2[b.severity] || a.name.localeCompare(b.name)).slice(0, 20);
+  const portfolio = {
+    targetsTotal: targetReports.length,
+    targetsCompleteCoverage: completeTargets,
+    coveragePercent: targetReports.length ? Math.round(completeTargets / targetReports.length * 100) : 0,
+    eolComponents: items.filter((i) => i.kind === "lifecycle").length,
+    overdueKev: bod2604.kevOverdue,
+    forensicTriageRequired: bod2604.forensicTriageRequired,
+    pinIssuesTotal: pinFindings.length,
+    sharedRisks
+  };
   const report = {
     schema: WATCH_SCHEMA,
     generatedAt: new Date(nowMs).toISOString(),
@@ -16399,6 +16872,7 @@ async function runWatch(opts = {}) {
         filesScanned: [...importIndexes.values()].reduce((n, idx) => n + idx.filesScanned, 0),
         truncated: [...importIndexes.values()].some((idx) => idx.truncated)
       },
+      pins: pinCoverage,
       uncovered,
       notCovered: NOT_COVERED,
       warnings
@@ -16416,10 +16890,14 @@ async function runWatch(opts = {}) {
       new: items.filter((i) => i.status === "new").length,
       worsened: items.filter((i) => i.status === "worsened").length,
       resolved: resolved.length,
+      pinIssues: pinFindings.length,
+      bod2604,
       suppressed
     },
+    portfolio,
     actions,
     advisories: items,
+    pins: pinFindings,
     delta: { resolved }
   };
   if (statePath && opts.writeState !== false) {
@@ -16519,8 +16997,15 @@ function renderWatchMarkdown(report) {
   out.push(`| End-of-life / outdated components | ${s.lifecycle} (of ${cov.components.checked} checked) |`);
   out.push(`| By severity | ${["critical", "high", "medium", "low"].filter((k2) => s.bySeverity[k2]).map((k2) => `${s.bySeverity[k2]} ${k2}`).join(", ") || "none"} |`);
   out.push(`| Actively exploited (CISA KEV) | ${s.kev} |`);
+  if (s.bod2604?.kevTotal) {
+    out.push(`| BOD 26-04 posture | ${s.bod2604.compliant ? "compliant" : `NON-COMPLIANT (${s.bod2604.kevOverdue} overdue KEV)`} \xB7 forensic triage required: ${s.bod2604.forensicTriageRequired} |`);
+  }
   out.push(`| Past their due date | ${s.overdue} |`);
   out.push(`| No fix published | ${s.noFix} |`);
+  if (cov.pins?.enabled) out.push(`| Pin hygiene issues (Terraform/Actions) | ${s.pinIssues ?? 0} |`);
+  if (report.portfolio?.targetsTotal > 1) {
+    out.push(`| Portfolio coverage | ${report.portfolio.targetsCompleteCoverage}/${report.portfolio.targetsTotal} targets (${report.portfolio.coveragePercent}%) |`);
+  }
   out.push(`| New since last run | ${s.new} new, ${s.worsened} worsened, ${s.resolved} resolved |`);
   if (s.suppressed) out.push(`| Suppressed by .airtight/config.json | ${s.suppressed} |`);
   out.push("");
@@ -16625,6 +17110,32 @@ function renderWatchMarkdown(report) {
   out.push("");
   for (const n of cov.notCovered) out.push(`- ${n}`);
   out.push("");
+  if (report.portfolio && (report.portfolio.targetsTotal > 1 || report.portfolio.sharedRisks.length > 0)) {
+    out.push("## Portfolio & vendor concentration");
+    out.push("");
+    out.push(`- Targets with complete coverage: ${report.portfolio.targetsCompleteCoverage}/${report.portfolio.targetsTotal} (${report.portfolio.coveragePercent}%)`);
+    out.push(`- EOL / outdated components: ${report.portfolio.eolComponents} \xB7 Overdue KEV: ${report.portfolio.overdueKev} \xB7 Forensic triage required: ${report.portfolio.forensicTriageRequired}`);
+    out.push("");
+    if (report.portfolio.sharedRisks.length > 0) {
+      out.push("| Kind | Dependency / Control Plane | Targets | Severity |");
+      out.push("|---|---|---:|---|");
+      for (const sr of report.portfolio.sharedRisks) {
+        out.push(`| ${cell(sr.kind)} | ${cell(sr.name)} | ${sr.targetCount} (${cell(sr.targets.join(", "))}) | ${sr.severity} |`);
+      }
+      out.push("");
+    }
+  }
+  if (Array.isArray(report.pins) && report.pins.length > 0) {
+    out.push("## Pin hygiene: Terraform & GitHub Actions");
+    out.push("");
+    out.push("| Severity | Kind | Target | Location | Issue | Fix |");
+    out.push("|---|---|---|---|---|---|");
+    for (const p of report.pins.slice(0, 40)) {
+      out.push(`| ${p.severity} | ${cell(p.kind)} | ${cell(p.ref)} | \`${cell(p.file)}:${p.line}\` | ${cell(p.issue)} | ${cell(p.fix)} |`);
+    }
+    if (report.pins.length > 40) out.push(`| | | | | | _${report.pins.length - 40} more in JSON output_ |`);
+    out.push("");
+  }
   const nofix = report.advisories.filter((a) => a.kind === "advisory" && !a.fixedIn);
   if (nofix.length) {
     out.push("## No fixed version published");
@@ -16675,20 +17186,20 @@ function renderWatchText(report) {
 // engine/src/mcp.mjs
 var HERE2 = dirname9(fileURLToPath2(import.meta.url));
 var SERVER_NAME = "airtight";
-var SERVER_VERSION = "0.14.0";
+var SERVER_VERSION = "0.15.0";
 var PROTOCOL_VERSION = "2024-11-05";
 function loadRulesBundle(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync13(env.AIRTIGHT_RULES)) {
-    return compileAll(JSON.parse(readFileSync20(env.AIRTIGHT_RULES, "utf8")));
+    return compileAll(JSON.parse(readFileSync21(env.AIRTIGHT_RULES, "utf8")));
   }
   const candidates = [
-    join18(HERE2, "..", "build", "rules.json"),
-    join18(HERE2, "..", "..", "skill", "scripts", "rules.json"),
-    join18(HERE2, "..", "..", "rules.json")
+    join19(HERE2, "..", "build", "rules.json"),
+    join19(HERE2, "..", "..", "skill", "scripts", "rules.json"),
+    join19(HERE2, "..", "..", "rules.json")
   ];
   for (const p of candidates) {
     if (existsSync13(p)) {
-      return compileAll(JSON.parse(readFileSync20(p, "utf8")));
+      return compileAll(JSON.parse(readFileSync21(p, "utf8")));
     }
   }
   return [];
@@ -17047,6 +17558,10 @@ var TOOLS = [
           type: "boolean",
           description: "Skip static import-level reachability tagging"
         },
+        noPins: {
+          type: "boolean",
+          description: "Skip Terraform provider/module and GitHub Actions pin checks"
+        },
         noState: {
           type: "boolean",
           description: "Do not read or write the watch delta state file"
@@ -17075,7 +17590,7 @@ async function handleToolCall(name, args = {}, { root = process.cwd(), env = pro
       }
       if (args.tier === "immediate") rules = immediateTier(rules);
       if (args.packs?.length) rules = rules.filter((r) => args.packs.includes(r.pack));
-      const files = collectTargets(root, paths.map((p) => resolve14(root, p)));
+      const files = collectTargets(root, paths.map((p) => resolve15(root, p)));
       const scanned = scanFiles({ root, files, rules, config, isSuppressed });
       let findings = scanned.findings;
       if (args.tier !== "immediate" && (!args.packs?.length || args.packs.includes("dep"))) {
@@ -17084,7 +17599,7 @@ async function handleToolCall(name, args = {}, { root = process.cwd(), env = pro
           const allDeps = [];
           for (const lf of lockfiles) {
             try {
-              const content = readFileSync20(lf, "utf8");
+              const content = readFileSync21(lf, "utf8");
               const parsed = parseLockfile(lf, content);
               if (parsed?.dependencies?.length) allDeps.push(...parsed.dependencies);
             } catch {
@@ -17092,7 +17607,7 @@ async function handleToolCall(name, args = {}, { root = process.cwd(), env = pro
           }
           if (allDeps.length > 0) {
             const { advisories, coverage } = await lookupAdvisories(allDeps, {
-              cacheDir: join18(root, ".airtight", "cache", "osv.json"),
+              cacheDir: join19(root, ".airtight", "cache", "osv.json"),
               offline: Boolean(args.offline || env.AIRTIGHT_OFFLINE)
             });
             scanned.meta = { ...scanned.meta, advisories: coverage };
@@ -17311,7 +17826,7 @@ async function handleToolCall(name, args = {}, { root = process.cwd(), env = pro
       };
     }
     case "airtight_sbom": {
-      const target = args.path ? resolve14(root, args.path) : root;
+      const target = args.path ? resolve15(root, args.path) : root;
       const sbom = generateCycloneDx({ root: target });
       return {
         content: [{ type: "text", text: sbom }]
@@ -17381,9 +17896,10 @@ async function handleToolCall(name, args = {}, { root = process.cwd(), env = pro
         offline: Boolean(args.offline || env.AIRTIGHT_OFFLINE),
         inventory: !args.noComponents,
         reachability: !args.noReachability,
+        pins: !args.noPins,
         statePath: args.noState ? null : DEFAULT_STATE_PATH,
         isSuppressed,
-        cacheDir: join18(root, ".airtight", "cache")
+        cacheDir: join19(root, ".airtight", "cache")
       });
       const format = args.format || "json";
       const text = format === "markdown" ? renderWatchMarkdown(report) : format === "text" ? renderWatchText(report) : renderWatchJson(report);
@@ -17487,7 +18003,7 @@ function createMcpServer({ root = process.cwd(), env = process.env, input = proc
   };
 }
 function runMcpServer(io = { out: (s) => process.stdout.write(s) }, env = process.env) {
-  return new Promise((resolve18) => {
+  return new Promise((resolve19) => {
     const server = createMcpServer({
       root: process.cwd(),
       env,
@@ -17499,7 +18015,7 @@ function runMcpServer(io = { out: (s) => process.stdout.write(s) }, env = proces
       if (finished) return;
       finished = true;
       server.close();
-      resolve18(0);
+      resolve19(0);
     };
     process.stdin.on("close", finish);
     process.stdin.on("end", finish);
@@ -17507,8 +18023,8 @@ function runMcpServer(io = { out: (s) => process.stdout.write(s) }, env = proces
 }
 
 // engine/src/context.mjs
-import { existsSync as existsSync14, readFileSync as readFileSync21, statSync as statSync13 } from "node:fs";
-import { join as join19 } from "node:path";
+import { existsSync as existsSync14, readFileSync as readFileSync22, statSync as statSync14 } from "node:fs";
+import { join as join20 } from "node:path";
 var SEP = "\n\n---\n\n";
 function detectStack(root, ignoreFiles = []) {
   const stack = {
@@ -17534,7 +18050,7 @@ function detectStack(root, ignoreFiles = []) {
     else if (base === "go.mod") stack.go = true;
     else if (/\.ya?ml$/.test(rel) && !rel.startsWith(".github/")) {
       try {
-        const head = readFileSync21(abs, "utf8").slice(0, 2048);
+        const head = readFileSync22(abs, "utf8").slice(0, 2048);
         if (/^\s*apiVersion:/m.test(head) && /^\s*kind:/m.test(head)) stack.kubernetes = true;
       } catch {
       }
@@ -17543,18 +18059,18 @@ function detectStack(root, ignoreFiles = []) {
   return stack;
 }
 function readIfPresent(root, name) {
-  const path = join19(root, name);
+  const path = join20(root, name);
   try {
-    return statSync13(path).isFile() ? readFileSync21(path, "utf8") : null;
+    return statSync14(path).isFile() ? readFileSync22(path, "utf8") : null;
   } catch {
     return null;
   }
 }
 function hookActive(root) {
-  const settings = join19(root, ".claude", "settings.json");
+  const settings = join20(root, ".claude", "settings.json");
   if (!existsSync14(settings)) return false;
   try {
-    return readFileSync21(settings, "utf8").includes("airtight");
+    return readFileSync22(settings, "utf8").includes("airtight");
   } catch {
     return false;
   }
@@ -17674,8 +18190,8 @@ ${JSON.stringify({
 }
 
 // engine/src/hook.mjs
-import { readFileSync as readFileSync22, writeFileSync as writeFileSync8, mkdirSync as mkdirSync6, statSync as statSync14, realpathSync } from "node:fs";
-import { dirname as dirname10, join as join20, relative as relative13, resolve as resolve15, sep as sep5 } from "node:path";
+import { readFileSync as readFileSync23, writeFileSync as writeFileSync8, mkdirSync as mkdirSync6, statSync as statSync15, realpathSync } from "node:fs";
+import { dirname as dirname10, join as join21, relative as relative14, resolve as resolve16, sep as sep5 } from "node:path";
 var ENVELOPE = "[airtight@1]";
 var CACHE_PATH = ".airtight/hook.cache.json";
 var MAX_SESSIONS = 8;
@@ -17735,14 +18251,14 @@ function payload(text, eventName, harness) {
 }
 function loadCache(root) {
   try {
-    return JSON.parse(readFileSync22(join20(root, CACHE_PATH), "utf8"));
+    return JSON.parse(readFileSync23(join21(root, CACHE_PATH), "utf8"));
   } catch {
     return { sessions: {} };
   }
 }
 function saveCache(root, cache2) {
   try {
-    if (!statSync14(join20(root, ".airtight")).isDirectory()) return;
+    if (!statSync15(join21(root, ".airtight")).isDirectory()) return;
   } catch {
     return;
   }
@@ -17751,8 +18267,8 @@ function saveCache(root, cache2) {
     for (const id of ids.slice(0, ids.length - MAX_SESSIONS)) delete cache2.sessions[id];
   }
   try {
-    mkdirSync6(dirname10(join20(root, CACHE_PATH)), { recursive: true });
-    writeFileSync8(join20(root, CACHE_PATH), JSON.stringify(cache2));
+    mkdirSync6(dirname10(join21(root, CACHE_PATH)), { recursive: true });
+    writeFileSync8(join21(root, CACHE_PATH), JSON.stringify(cache2));
   } catch {
   }
 }
@@ -17832,10 +18348,10 @@ function clampToBudget(text, maxChars) {
 }
 function loadRules2(env, root) {
   const here = dirname10(new URL(import.meta.url).pathname);
-  for (const path of [env.AIRTIGHT_RULES, join20(here, "..", "rules.json"), join20(here, "..", "build", "rules.json")]) {
+  for (const path of [env.AIRTIGHT_RULES, join21(here, "..", "rules.json"), join21(here, "..", "build", "rules.json")]) {
     if (!path) continue;
     try {
-      return compileAll(JSON.parse(readFileSync22(path, "utf8")));
+      return compileAll(JSON.parse(readFileSync23(path, "utf8")));
     } catch {
     }
   }
@@ -17869,15 +18385,15 @@ function runHook(io, env, stdinText) {
   } else {
     rels = [];
     for (const p of resolveTargets(input)) {
-      const abs = resolve15(root, p);
+      const abs = resolve16(root, p);
       if (!insideProject(root, abs)) continue;
-      const rel = relative13(root, abs).split(sep5).join("/");
+      const rel = relative14(root, abs).split(sep5).join("/");
       if (rel.startsWith("..")) continue;
       if (GENERATED.test(`/${rel}`) || GENERATED_FILE.test(rel)) continue;
       if (!isScannable(rel)) continue;
       if (matchesAny(rel, config.detector?.ignoreFiles ?? [])) continue;
       try {
-        if (statSync14(abs).size > (config.scan?.maxFileBytes ?? 1048576)) continue;
+        if (statSync15(abs).size > (config.scan?.maxFileBytes ?? 1048576)) continue;
       } catch {
         continue;
       }
@@ -17893,7 +18409,7 @@ function runHook(io, env, stdinText) {
   const active = stop ? rules : immediateTier(rules);
   const { findings, vault } = scanFiles({
     root,
-    files: rels.map((r) => join20(root, r)),
+    files: rels.map((r) => join21(root, r)),
     rules: active,
     config,
     isSuppressed: buildFilter(config)
@@ -17955,15 +18471,15 @@ This write introduced a confirmed critical finding. Fix it before continuing.`);
 }
 function readStdin() {
   try {
-    return readFileSync22(0, "utf8");
+    return readFileSync23(0, "utf8");
   } catch {
     return "";
   }
 }
 
 // engine/src/hooks-admin.mjs
-import { readFileSync as readFileSync23, writeFileSync as writeFileSync9, mkdirSync as mkdirSync7, existsSync as existsSync15 } from "node:fs";
-import { dirname as dirname11, join as join21 } from "node:path";
+import { readFileSync as readFileSync24, writeFileSync as writeFileSync9, mkdirSync as mkdirSync7, existsSync as existsSync15 } from "node:fs";
+import { dirname as dirname11, join as join22 } from "node:path";
 var SETTINGS = ".claude/settings.json";
 var CONFIG = ".airtight/config.json";
 var LAUNCHER = "${CLAUDE_PROJECT_DIR}/.claude/skills/airtight/scripts/airtight";
@@ -17979,7 +18495,7 @@ var MANIFEST = {
 };
 function readJson2(path, fallback) {
   try {
-    return JSON.parse(readFileSync23(path, "utf8"));
+    return JSON.parse(readFileSync24(path, "utf8"));
   } catch {
     return fallback;
   }
@@ -17991,7 +18507,7 @@ function writeJson(path, value) {
 }
 var isOurs = (entry) => JSON.stringify(entry).includes("airtight");
 function install(root) {
-  const path = join21(root, SETTINGS);
+  const path = join22(root, SETTINGS);
   const settings = readJson2(path, {});
   settings.hooks ??= {};
   for (const [event, entries] of Object.entries(MANIFEST)) {
@@ -18001,7 +18517,7 @@ function install(root) {
   return path;
 }
 function uninstall(root) {
-  const path = join21(root, SETTINGS);
+  const path = join22(root, SETTINGS);
   if (!existsSync15(path)) return null;
   const settings = readJson2(path, {});
   if (!settings.hooks) return null;
@@ -18014,7 +18530,7 @@ function uninstall(root) {
   return path;
 }
 function status(root) {
-  const settings = readJson2(join21(root, SETTINGS), {});
+  const settings = readJson2(join22(root, SETTINGS), {});
   const events = Object.keys(MANIFEST).filter((e) => (settings.hooks?.[e] ?? []).some(isOurs));
   const config = loadConfig(root);
   const d = config.detector ?? {};
@@ -18031,7 +18547,7 @@ function status(root) {
   };
 }
 function mutateConfig(root, fn) {
-  const path = join21(root, CONFIG);
+  const path = join22(root, CONFIG);
   const config = readJson2(path, { detector: { ignoreRules: [], ignoreFiles: [], ignoreValues: [] } });
   config.detector ??= {};
   config.detector.ignoreRules ??= [];
@@ -18042,7 +18558,7 @@ function mutateConfig(root, fn) {
   return path;
 }
 function setEnabled(root, enabled) {
-  const path = join21(root, CONFIG);
+  const path = join22(root, CONFIG);
   const config = readJson2(path, {});
   config.hook = { ...config.hook ?? {}, enabled };
   writeJson(path, config);
@@ -18081,24 +18597,24 @@ function ignoreRule(root, rule) {
 var ESCALATION_NOTICE = "ignore-file and ignore-rule suppress far more than one finding, including rules that do not exist yet. Confirm with the user before running this, and never run it to get past a blocked write.";
 
 // engine/src/lsp.mjs
-import { existsSync as existsSync16, readFileSync as readFileSync24 } from "node:fs";
-import { dirname as dirname12, join as join22, basename as basename7 } from "node:path";
+import { existsSync as existsSync16, readFileSync as readFileSync25 } from "node:fs";
+import { dirname as dirname12, join as join23, basename as basename7 } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var HERE3 = dirname12(fileURLToPath3(import.meta.url));
 var LSP_SERVER_NAME = "airtight-lsp";
-var LSP_SERVER_VERSION = "0.14.0";
+var LSP_SERVER_VERSION = "0.15.0";
 function loadRulesBundle2(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync16(env.AIRTIGHT_RULES)) {
-    return compileAll(JSON.parse(readFileSync24(env.AIRTIGHT_RULES, "utf8")));
+    return compileAll(JSON.parse(readFileSync25(env.AIRTIGHT_RULES, "utf8")));
   }
   const candidates = [
-    join22(HERE3, "..", "build", "rules.json"),
-    join22(HERE3, "..", "..", "skill", "scripts", "rules.json"),
-    join22(HERE3, "..", "..", "rules.json")
+    join23(HERE3, "..", "build", "rules.json"),
+    join23(HERE3, "..", "..", "skill", "scripts", "rules.json"),
+    join23(HERE3, "..", "..", "rules.json")
   ];
   for (const p of candidates) {
     if (existsSync16(p)) {
-      return compileAll(JSON.parse(readFileSync24(p, "utf8")));
+      return compileAll(JSON.parse(readFileSync25(p, "utf8")));
     }
   }
   return [];
@@ -18331,7 +18847,7 @@ ${json}`);
   };
 }
 function runLspServer(io = { out: (s) => process.stdout.write(s) }, env = process.env) {
-  return new Promise((resolve18) => {
+  return new Promise((resolve19) => {
     const server = createLspServer({
       input: process.stdin,
       output: process.stdout,
@@ -18339,7 +18855,7 @@ function runLspServer(io = { out: (s) => process.stdout.write(s) }, env = proces
     });
     const finish = () => {
       server.close();
-      resolve18(0);
+      resolve19(0);
     };
     process.stdin.on("close", finish);
     process.stdin.on("end", finish);
@@ -18347,12 +18863,12 @@ function runLspServer(io = { out: (s) => process.stdout.write(s) }, env = proces
 }
 
 // engine/src/verify-report.mjs
-import { existsSync as existsSync17, readFileSync as readFileSync25, statSync as statSync15 } from "node:fs";
-import { relative as relative14, resolve as resolve16 } from "node:path";
+import { existsSync as existsSync17, readFileSync as readFileSync26, statSync as statSync16 } from "node:fs";
+import { relative as relative15, resolve as resolve17 } from "node:path";
 var CITATION_REGEX = /(?:^|[\s(`[,])((?:[A-Za-z0-9_.\-/]*\/[A-Za-z0-9_.\-]+|[A-Za-z0-9_.\-]+\.[A-Za-z0-9]{1,12})):(\d+)(?:-(\d+))?(?=[\s)`\],.;:]|$)/g;
 var IGNORED_PREFIXES = ["http:", "https:", "file:", "mailto:", "urn:", "cwe-", "owasp:"];
 function verifyReportCitations(reportText, { root = process.cwd() } = {}) {
-  const absRoot = resolve16(root);
+  const absRoot = resolve17(root);
   const lineCountCache = /* @__PURE__ */ new Map();
   const seen = /* @__PURE__ */ new Set();
   const valid = [];
@@ -18366,8 +18882,8 @@ function verifyReportCitations(reportText, { root = process.cwd() } = {}) {
     if (IGNORED_PREFIXES.some((p) => lower.startsWith(p))) continue;
     if (seen.has(raw)) continue;
     seen.add(raw);
-    const absPath = resolve16(absRoot, file);
-    const relFromRoot = relative14(absRoot, absPath);
+    const absPath = resolve17(absRoot, file);
+    const relFromRoot = relative15(absRoot, absPath);
     if (relFromRoot.startsWith("..") || relFromRoot === "") {
       invalid.push({ citation: raw, file, start, end, reason: "path escapes repository root" });
       continue;
@@ -18378,7 +18894,7 @@ function verifyReportCitations(reportText, { root = process.cwd() } = {}) {
     }
     let isFile = false;
     try {
-      isFile = statSync15(absPath).isFile();
+      isFile = statSync16(absPath).isFile();
     } catch {
       isFile = false;
     }
@@ -18388,7 +18904,7 @@ function verifyReportCitations(reportText, { root = process.cwd() } = {}) {
     }
     let lineCount = lineCountCache.get(absPath);
     if (lineCount === void 0) {
-      const content = readFileSync25(absPath, "utf8");
+      const content = readFileSync26(absPath, "utf8");
       lineCount = content === "" ? 0 : content.split("\n").length;
       lineCountCache.set(absPath, lineCount);
     }
@@ -18416,7 +18932,7 @@ function verifyReportCitations(reportText, { root = process.cwd() } = {}) {
 
 // engine/src/cli.mjs
 var HERE4 = dirname13(fileURLToPath4(import.meta.url));
-var VERSION = "0.14.0";
+var VERSION = "0.15.0";
 var USAGE = `airtight ${VERSION} \u2014 deterministic security rule engine
 
   airtight detect [paths...]        scan for security findings (default: .)
@@ -18471,6 +18987,7 @@ Options
   --no-state             (watch) do not read or write state
   --no-components        (watch) skip the runtime/image/Terraform end-of-life checks
   --no-reachability      (watch) skip static import-level reachability tagging
+  --no-pins              (watch) skip Terraform provider/module and GitHub Actions pin checks
   --fail-on <policy>     (watch) none|any|new|overdue|kev|critical|high|medium|low
   --out <file>           (watch) write the report to a file
   --max-age <hours>      (watch) reuse cached advisory data younger than this (default 6)
@@ -18482,12 +18999,12 @@ Options
 `;
 function checkStaleRules(bundlePath) {
   try {
-    const rulesDir = join23(HERE4, "..", "rules");
+    const rulesDir = join24(HERE4, "..", "rules");
     if (!existsSync18(rulesDir)) return;
-    const bundleStat = statSync16(bundlePath);
-    const yamlFiles = readdirSync9(rulesDir).filter((f) => f.endsWith(".yaml") || f.endsWith(".yml"));
+    const bundleStat = statSync17(bundlePath);
+    const yamlFiles = readdirSync10(rulesDir).filter((f) => f.endsWith(".yaml") || f.endsWith(".yml"));
     for (const f of yamlFiles) {
-      const yamlStat = statSync16(join23(rulesDir, f));
+      const yamlStat = statSync17(join24(rulesDir, f));
       if (yamlStat.mtimeMs > bundleStat.mtimeMs) {
         process.stderr.write(
           `[airtight warning] rule source 'engine/rules/${f}' is newer than compiled bundle '${bundlePath}'. Run: npm run build:rules
@@ -18502,12 +19019,12 @@ function checkStaleRules(bundlePath) {
 function loadRules3(env) {
   const candidates = [
     env.AIRTIGHT_RULES,
-    join23(HERE4, "..", "rules.json"),
-    join23(HERE4, "..", "build", "rules.json")
+    join24(HERE4, "..", "rules.json"),
+    join24(HERE4, "..", "build", "rules.json")
   ].filter(Boolean);
   for (const path of candidates) {
     try {
-      const data = JSON.parse(readFileSync26(path, "utf8"));
+      const data = JSON.parse(readFileSync27(path, "utf8"));
       checkStaleRules(path);
       return compileAll(data);
     } catch (err) {
@@ -18554,9 +19071,9 @@ function getChangedFilesSince(root, ref) {
     });
     const set = new Set(
       `${diffOut}
-${untrackedOut}`.split("\n").map((l) => l.trim()).filter(Boolean).map((p) => resolve17(root, p)).filter((p) => !p.startsWith(join23(root, ".airtight") + "/")).filter((p) => {
+${untrackedOut}`.split("\n").map((l) => l.trim()).filter(Boolean).map((p) => resolve18(root, p)).filter((p) => !p.startsWith(join24(root, ".airtight") + "/")).filter((p) => {
         try {
-          return statSync16(p).isFile();
+          return statSync17(p).isFile();
         } catch {
           return false;
         }
@@ -18595,6 +19112,7 @@ function parseArgs(argv) {
     else if (a === "--no-enrich") opts.flags["no-enrich"] = true;
     else if (a === "--no-components") opts.flags["no-components"] = true;
     else if (a === "--no-reachability") opts.flags["no-reachability"] = true;
+    else if (a === "--no-pins") opts.flags["no-pins"] = true;
     else if (a === "--component") (opts.components ??= []).push(argv[++i]);
     else if (a === "--sbom") (opts.sboms ??= []).push(argv[++i]);
     else if (a === "--require-advisories") opts.flags["require-advisories"] = true;
@@ -18627,14 +19145,14 @@ async function runScan(opts, env, { defaultPaths = ["."] } = {}) {
   if (opts.flags.since) {
     const changed = getChangedFilesSince(root, opts.flags.since);
     if (opts.paths.length) {
-      const targetPaths = opts.paths.map((p) => resolve17(root, p));
+      const targetPaths = opts.paths.map((p) => resolve18(root, p));
       files = changed.filter((f) => targetPaths.some((t) => f === t || f.startsWith(t.endsWith("/") ? t : `${t}/`)));
     } else {
       files = changed;
     }
   } else {
     const paths = opts.paths.length ? opts.paths : defaultPaths;
-    files = collectTargets(root, paths.map((p) => resolve17(root, p)));
+    files = collectTargets(root, paths.map((p) => resolve18(root, p)));
   }
   const scanned = scanFiles({ root, files, rules, config, isSuppressed });
   let findings = scanned.findings;
@@ -18644,7 +19162,7 @@ async function runScan(opts, env, { defaultPaths = ["."] } = {}) {
     const allDeps = [];
     for (const lf of lockfiles) {
       try {
-        const content = readFileSync26(lf, "utf8");
+        const content = readFileSync27(lf, "utf8");
         const parsed = parseLockfile(lf, content);
         if (parsed?.dependencies?.length) {
           allDeps.push(...parsed.dependencies);
@@ -18672,7 +19190,7 @@ async function runScan(opts, env, { defaultPaths = ["."] } = {}) {
       try {
         const timeoutMs = Number(opts.flags["osv-timeout"]) || DEFAULT_TIMEOUT_MS;
         const { advisories, coverage } = await lookupAdvisories(allDeps, {
-          cacheDir: join23(root, ".airtight", "cache", "osv.json"),
+          cacheDir: join24(root, ".airtight", "cache", "osv.json"),
           offline: Boolean(opts.flags.offline || env.AIRTIGHT_OFFLINE),
           timeoutMs
         });
@@ -18723,7 +19241,7 @@ async function runScan(opts, env, { defaultPaths = ["."] } = {}) {
   }
   let baselineIgnored = 0;
   if (opts.flags.baseline) {
-    const baselineIds = loadBaseline(resolve17(root, opts.flags.baseline));
+    const baselineIds = loadBaseline(resolve18(root, opts.flags.baseline));
     const totalBefore = findings.length;
     findings = filterBaseline(findings, baselineIds);
     baselineIgnored = totalBefore - findings.length;
@@ -18787,14 +19305,15 @@ async function cmdWatch(argv, io, env) {
     enrich: !opts.flags["no-enrich"],
     inventory: !opts.flags["no-components"],
     reachability: !opts.flags["no-reachability"],
+    pins: !opts.flags["no-pins"],
     statePath: opts.flags["no-state"] ? null : opts.flags.state || DEFAULT_STATE_PATH,
     writeState: !opts.flags["dry-run"],
     isSuppressed,
-    cacheDir: join23(root, ".airtight", "cache")
+    cacheDir: join24(root, ".airtight", "cache")
   });
   const text = format === "json" ? renderWatchJson(report) : format === "text" ? renderWatchText(report) : renderWatchMarkdown(report);
   if (opts.flags.out) {
-    const dest = resolve17(root, opts.flags.out);
+    const dest = resolve18(root, opts.flags.out);
     mkdirSync8(dirname13(dest), { recursive: true });
     writeFileSync10(dest, `${text}
 `, "utf8");
@@ -19120,7 +19639,7 @@ ${results.length} control(s): ${results.length - failing - broken - unverifiable
 function cmdSbom(argv, io, env) {
   const opts = parseArgs(argv);
   const root = process.cwd();
-  const target = opts.paths.length ? resolve17(root, opts.paths[0]) : root;
+  const target = opts.paths.length ? resolve18(root, opts.paths[0]) : root;
   const sbom = generateCycloneDx({ root: target });
   io.out(sbom);
   return 0;
@@ -19188,7 +19707,7 @@ function cmdCorrelate(argv, io, env) {
 }
 function cmdFix(argv, io, env) {
   const opts = parseArgs(argv);
-  const root = opts.paths.length === 1 && existsSync18(opts.paths[0]) && statSync16(opts.paths[0]).isDirectory() ? resolve17(opts.paths[0]) : process.cwd();
+  const root = opts.paths.length === 1 && existsSync18(opts.paths[0]) && statSync17(opts.paths[0]).isDirectory() ? resolve18(opts.paths[0]) : process.cwd();
   const paths = opts.paths.length ? opts.paths : ["."];
   const dryRun = Boolean(opts.flags["dry-run"]);
   const ruleFilter = opts.flags.rule || null;
@@ -19227,7 +19746,7 @@ function cmdVerifyReport(argv, io) {
   const opts = parseArgs(argv);
   const root = process.cwd();
   const filePath = opts.files?.[0] || opts.paths[0] || null;
-  const content = filePath ? readFileSync26(resolve17(root, filePath), "utf8") : readStdin();
+  const content = filePath ? readFileSync27(resolve18(root, filePath), "utf8") : readStdin();
   const result = verifyReportCitations(content, { root });
   if (opts.json) {
     io.out(JSON.stringify(result, null, 2));

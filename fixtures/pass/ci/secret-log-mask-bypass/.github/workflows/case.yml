@@ -1,0 +1,17 @@
+name: secret-log-mask-bypass-pass
+on: [push]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: test -n "$TOKEN" || exit 1
+        env:
+          TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: echo "artifact sha" | base64
+      - run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: curl -sS https://api.example.com/health
+      - run: echo "${{ github.sha }}" | cut -c1-8

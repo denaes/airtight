@@ -233,3 +233,25 @@
   fix: >-
     Reference an environment variable with ${NPM_TOKEN} and supply it from CI
     secrets, then revoke the committed token.
+
+- id: dep/pypi-setup-exec-hook
+  name: Python setup.py overrides install lifecycle hook
+  domain: supply-chain
+  severity: high
+  confidence: firm
+  tier: immediate
+  cwe: CWE-829
+  owasp: A08:2021
+  files: ['**/setup.py']
+  match:
+    regex: '\bcmdclass\s*=\s*\{[^}]*(["''])(?:install|develop|egg_info)\1'
+    not_regex: '^\s*#'
+  message: setup.py overrides an install/develop/egg_info lifecycle hook via cmdclass
+  why: >-
+    Overriding install, develop, or egg_info in setup.py executes arbitrary Python
+    code during package installation with developer or CI privileges. Compromised
+    PyPI packages routinely hide credential-stealing payloads in cmdclass hooks.
+  fix: >-
+    Inspect the overridden command class for network calls, shell commands, or
+    credential access. Prefer declarative pyproject.toml builds without custom
+    install hooks.

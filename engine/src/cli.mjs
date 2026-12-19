@@ -41,7 +41,7 @@ import { runWatch, shouldFail, FAIL_ON, DEFAULT_STATE_PATH } from './watch.mjs';
 import { renderWatchMarkdown, renderWatchJson, renderWatchText } from './watch-render.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 
 const USAGE = `airtight ${VERSION} — deterministic security rule engine
 
@@ -97,6 +97,7 @@ Options
   --no-state             (watch) do not read or write state
   --no-components        (watch) skip the runtime/image/Terraform end-of-life checks
   --no-reachability      (watch) skip static import-level reachability tagging
+  --no-pins              (watch) skip Terraform provider/module and GitHub Actions pin checks
   --fail-on <policy>     (watch) none|any|new|overdue|kev|critical|high|medium|low
   --out <file>           (watch) write the report to a file
   --max-age <hours>      (watch) reuse cached advisory data younger than this (default 6)
@@ -208,6 +209,7 @@ function parseArgs(argv) {
     else if (a === '--no-enrich') opts.flags['no-enrich'] = true;
     else if (a === '--no-components') opts.flags['no-components'] = true;
     else if (a === '--no-reachability') opts.flags['no-reachability'] = true;
+    else if (a === '--no-pins') opts.flags['no-pins'] = true;
     else if (a === '--component') (opts.components ??= []).push(argv[++i]);
     else if (a === '--sbom') (opts.sboms ??= []).push(argv[++i]);
     else if (a === '--require-advisories') opts.flags['require-advisories'] = true;
@@ -412,6 +414,7 @@ async function cmdWatch(argv, io, env) {
     enrich: !opts.flags['no-enrich'],
     inventory: !opts.flags['no-components'],
     reachability: !opts.flags['no-reachability'],
+    pins: !opts.flags['no-pins'],
     statePath: opts.flags['no-state'] ? null : (opts.flags.state || DEFAULT_STATE_PATH),
     writeState: !opts.flags['dry-run'],
     isSuppressed,

@@ -747,4 +747,32 @@
     Add an encryption_settings block with enabled = true, or reference a customer-managed
     Disk Encryption Set using disk_encryption_set_id.
 
+- id: terraform/module-unpinned-git
+  name: Terraform git module source not pinned to a commit SHA
+  domain: supply-chain
+  severity: high
+  confidence: firm
+  tier: immediate
+  cwe: CWE-829
+  owasp: A08:2021
+  files: ['**/*.tf']
+  parse: hcl
+  for_each: allBlocks[*]
+  assert:
+    all:
+      - path: type
+        equals: module
+      - path: attrs.source
+        matches: '^(?:git::|github\.com/|gitlab\.com/)'
+      - path: attrs.source
+        not_matches: '\?ref=[0-9a-f]{40}(?:&|$)'
+  message: Terraform module pulls from a git repository without pinning a full 40-character commit SHA
+  why: >-
+    A git module source with no ref or a mutable branch/tag ref can change
+    silently if the upstream repository or bot account is compromised, running
+    arbitrary provider or local-exec code during terraform plan/apply.
+  fix: >-
+    Append ?ref=<40-character-commit-sha> to the module source URL, or consume
+    a version-pinned registry module verified via review.
+
 

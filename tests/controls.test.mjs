@@ -3,6 +3,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { verifyControls, frameworkCoverage, frameworksIn, exportControls } from '../engine/src/controls.mjs';
 
 const KNOWN = new Set(['secret/aws-access-key-id', 'secret/github-token', 'js/eval-dynamic']);
@@ -120,4 +123,39 @@ test('exportControls formats compliance package in json, csv, and markdown', () 
   const mdStr = exportControls(root, { format: 'markdown', framework: 'all', findings: [], rules });
   assert.match(mdStr, /# Airtight Compliance Control Register Evidence Export/);
   assert.match(mdStr, /\| Control ID \| Name \| Status \| Verdict \| Verification \|/);
+});
+
+test('exportControls includes watchSummary when .airtight/watch-state.json exists', () => {
+  const root = mkdtempSync(join(tmpdir(), 'airtight-ctrl-watch-'));
+  try {
+    mkdirSync(join(root, '.airtight'), { recursive: true });
+    writeFileSync(join(root, '.airtight/controls.json'), JSON.stringify({
+      schemaVersion: 1,
+      controls: [{ id: 'c-1', name: 'Deps monitored', status: 'enforced', verification: [], frameworks: {} }],
+    }));
+    writeFileSync(join(root, '.airtight/watch-state.json'), JSON.stringify({
+      version: 1,
+      updatedAt: '2026-12-19T12:00:00Z',
+      targets: {
+        api: {
+          advisories: {
+            k1: { advisory: 'GHSA-1', severity: 'critical', kev: true, fixedIn: '2.0.0' },
+            k2: { advisory: 'GHSA-2', severity: 'high', kev: false, fixedIn: null },
+          },
+        },
+      },
+    }));
+    const json = JSON.parse(exportControls(root, { format: 'json', rules: [] }));
+    assert.equal(json.watchSummary.targets, 1);
+    assert.equal(json.watchSummary.trackedAdvisories, 2);
+    assert.equal(json.watchSummary.kev, 1);
+    assert.equal(json.watchSummary.critical, 1);
+    assert.equal(json.watchSummary.high, 1);
+    assert.equal(json.watchSummary.noFix, 1);
+    const md = exportControls(root, { format: 'markdown', rules: [] });
+    assert.match(md, /## Dependency Watch Snapshot/);
+    assert.match(md, /1 KEV/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

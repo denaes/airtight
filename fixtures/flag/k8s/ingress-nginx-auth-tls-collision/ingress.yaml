@@ -1,0 +1,35 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ing-a
+  annotations:
+    nginx.ingress.kubernetes.io/auth-tls-secret: "team.alpha/client-ca"
+spec:
+  rules: []
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ing-b
+  annotations:
+    nginx.ingress.kubernetes.io/auth-tls-secret: "prod/api.client-ca"
+spec:
+  rules: []
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ing-c
+  annotations:
+    nginx.ingress.kubernetes.io/auth-tls-secret: "org.finance/mtls.ca"
+spec:
+  rules: []
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ing-d
+  annotations:
+    nginx.ingress.kubernetes.io/auth-tls-secret: "svc/client.ca.secret"
+spec:
+  rules: []

@@ -78,6 +78,44 @@ test('FIXERS unit transforms', () => {
   const jsCookieFixed = FIXERS['js/cookie-missing-httponly'].fix(jsCookie);
   assert.equal(jsCookieFixed, "res.cookie(\"auth\", token, { httpOnly: true, secure: true, sameSite: 'lax' });");
 
+  // 12. K8s securityContext hardening
+  assert.equal(
+    FIXERS['k8s/allow-privilege-escalation'].fix('      allowPrivilegeEscalation: true\n'),
+    '      allowPrivilegeEscalation: false\n',
+  );
+  assert.equal(
+    FIXERS['k8s/privileged-container'].fix('      privileged: true\n'),
+    '      privileged: false\n',
+  );
+  assert.equal(
+    FIXERS['k8s/writable-root-filesystem'].fix('      readOnlyRootFilesystem: false\n'),
+    '      readOnlyRootFilesystem: true\n',
+  );
+
+  // 13. Terraform encryption / rotation / public access
+  assert.equal(
+    FIXERS['terraform/rds-unencrypted'].fix('  storage_encrypted = false\n'),
+    '  storage_encrypted = true\n',
+  );
+  assert.equal(
+    FIXERS['terraform/ebs-unencrypted'].fix('  encrypted = false\n'),
+    '  encrypted = true\n',
+  );
+  assert.equal(
+    FIXERS['terraform/kms-rotation-disabled'].fix('  enable_key_rotation = false\n'),
+    '  enable_key_rotation = true\n',
+  );
+  assert.equal(
+    FIXERS['terraform/rds-publicly-accessible'].fix('  publicly_accessible = true\n'),
+    '  publicly_accessible = false\n',
+  );
+
+  // 14. Rust TLS verification
+  assert.equal(
+    FIXERS['rust/tls-insecure-skip-verify'].fix('Client::builder().danger_accept_invalid_certs(true).build()'),
+    'Client::builder().danger_accept_invalid_certs(false).build()',
+  );
+
   // 12. JS SQL string concatenation
   const jsSql = 'db.query("SELECT * FROM users WHERE id = "' + ' + userId);';
   const jsSqlFixed = FIXERS['js/sql-string-concat'].fix(jsSql);

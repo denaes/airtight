@@ -1,0 +1,13 @@
+name: reusable-workflow-unpinned
+on: [push]
+permissions:
+  contents: read
+jobs:
+  a:
+    uses: acme/ci-templates/.github/workflows/release.yml@main
+  b:
+    uses: acme/ci-templates/.github/workflows/deploy.yaml@v2
+  c:
+    uses: org-one/shared/.github/workflows/lint.yml@release-1
+  d:
+    uses: vendor/pipelines/.github/workflows/scan.yml@latest

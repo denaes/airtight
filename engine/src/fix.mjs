@@ -285,6 +285,70 @@ export const FIXERS = {
       return next !== content ? next : null;
     },
   },
+
+  'k8s/allow-privilege-escalation': {
+    name: 'Disable allowPrivilegeEscalation in Kubernetes securityContext',
+    fix(content) {
+      const next = content.replace(/^([ \t]*allowPrivilegeEscalation:\s*)true\b/gm, '$1false');
+      return next !== content ? next : null;
+    },
+  },
+
+  'k8s/privileged-container': {
+    name: 'Disable privileged mode in Kubernetes container securityContext',
+    fix(content) {
+      const next = content.replace(/^([ \t]*privileged:\s*)true\b/gm, '$1false');
+      return next !== content ? next : null;
+    },
+  },
+
+  'k8s/writable-root-filesystem': {
+    name: 'Enable readOnlyRootFilesystem in Kubernetes securityContext',
+    fix(content) {
+      const next = content.replace(/^([ \t]*readOnlyRootFilesystem:\s*)false\b/gm, '$1true');
+      return next !== content ? next : null;
+    },
+  },
+
+  'terraform/rds-unencrypted': {
+    name: 'Enable RDS/Aurora storage encryption (storage_encrypted = true)',
+    fix(content) {
+      const next = content.replace(/^([ \t]*storage_encrypted\s*=\s*)false\b/gm, '$1true');
+      return next !== content ? next : null;
+    },
+  },
+
+  'terraform/ebs-unencrypted': {
+    name: 'Enable EBS volume encryption (encrypted = true)',
+    fix(content) {
+      const next = content.replace(/^([ \t]*encrypted\s*=\s*)false\b/gm, '$1true');
+      return next !== content ? next : null;
+    },
+  },
+
+  'terraform/kms-rotation-disabled': {
+    name: 'Enable KMS key rotation (enable_key_rotation = true)',
+    fix(content) {
+      const next = content.replace(/^([ \t]*enable_key_rotation\s*=\s*)false\b/gm, '$1true');
+      return next !== content ? next : null;
+    },
+  },
+
+  'terraform/rds-publicly-accessible': {
+    name: 'Disable public accessibility on RDS/Redshift (publicly_accessible = false)',
+    fix(content) {
+      const next = content.replace(/^([ \t]*publicly_accessible\s*=\s*)true\b/gm, '$1false');
+      return next !== content ? next : null;
+    },
+  },
+
+  'rust/tls-insecure-skip-verify': {
+    name: 'Enable TLS certificate verification in Rust (danger_accept_invalid_certs(false))',
+    fix(content) {
+      const next = content.replace(/\bdanger_accept_invalid_certs\s*\(\s*true\s*\)/g, 'danger_accept_invalid_certs(false)');
+      return next !== content ? next : null;
+    },
+  },
 };
 
 /**

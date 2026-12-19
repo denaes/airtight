@@ -18,19 +18,20 @@
 
 import { LINE, lineOf, hit } from '../parse/node.mjs';
 
-const SEGMENT = /([^.[\]]+)|\[(\*|\d+)\]/g;
+const SEGMENT = /\["([^"]+)"\]|([^.[\]]+)|\[(\*|\d+)\]/g;
 
 export function parsePath(path) {
   const segs = [];
   SEGMENT.lastIndex = 0;
   let m;
   while ((m = SEGMENT.exec(path)) !== null) {
-    if (m[1] !== undefined) {
-      if (m[1] === '**') segs.push({ deep: true });
-      else if (m[1] === '*') segs.push({ wildcard: true });
-      else segs.push({ key: m[1] });
+    if (m[1] !== undefined) segs.push({ key: m[1] });
+    else if (m[2] !== undefined) {
+      if (m[2] === '**') segs.push({ deep: true });
+      else if (m[2] === '*') segs.push({ wildcard: true });
+      else segs.push({ key: m[2] });
     }
-    else segs.push(m[2] === '*' ? { wildcard: true } : { index: Number(m[2]) });
+    else segs.push(m[3] === '*' ? { wildcard: true } : { index: Number(m[3]) });
   }
   return segs;
 }

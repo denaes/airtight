@@ -523,3 +523,30 @@
     Add container.apparmor.security.beta.kubernetes.io/<container-name> annotation
     set to runtime/default or a validated localhost/<profile> profile.
 
+- id: k8s/ingress-nginx-auth-tls-collision
+  name: Ingress NGINX auth-tls-secret contains dots vulnerable to name collision
+  domain: infrastructure
+  severity: high
+  confidence: firm
+  tier: immediate
+  cwe: CWE-287
+  owasp: A07:2021
+  files: ['**/*.yaml', '**/*.yml']
+  exclude: ['**/.github/**']
+  parse: yaml
+  assert:
+    all:
+      - path: kind
+        equals: Ingress
+      - path: 'metadata.annotations["nginx.ingress.kubernetes.io/auth-tls-secret"]'
+        matches: '\.'
+  message: Ingress NGINX auth-tls-secret contains a dot (.), risking client CA collision (CVE-2026-114638)
+  why: >-
+    Kubernetes Ingress NGINX normalizes dots to dashes when naming auth-tls-secret
+    client CA bundles. A namespace or secret containing dots (such as team.alpha/ca)
+    can collide with another host's dashed name (team-alpha/ca), merging CAs and
+    bypassing strict per-host mTLS isolation (CVE-2026-114638).
+  fix: >-
+    Rename the namespace and auth-tls-secret to avoid dots (use hyphens only),
+    and upgrade Ingress NGINX to a patched release.
+

@@ -54,8 +54,15 @@ export function renderWatchMarkdown(report) {
   out.push(`| End-of-life / outdated components | ${s.lifecycle} (of ${cov.components.checked} checked) |`);
   out.push(`| By severity | ${['critical', 'high', 'medium', 'low'].filter((k) => s.bySeverity[k]).map((k) => `${s.bySeverity[k]} ${k}`).join(', ') || 'none'} |`);
   out.push(`| Actively exploited (CISA KEV) | ${s.kev} |`);
+  if (s.bod2604?.kevTotal) {
+    out.push(`| BOD 26-04 posture | ${s.bod2604.compliant ? 'compliant' : `NON-COMPLIANT (${s.bod2604.kevOverdue} overdue KEV)`} · forensic triage required: ${s.bod2604.forensicTriageRequired} |`);
+  }
   out.push(`| Past their due date | ${s.overdue} |`);
   out.push(`| No fix published | ${s.noFix} |`);
+  if (cov.pins?.enabled) out.push(`| Pin hygiene issues (Terraform/Actions) | ${s.pinIssues ?? 0} |`);
+  if (report.portfolio?.targetsTotal > 1) {
+    out.push(`| Portfolio coverage | ${report.portfolio.targetsCompleteCoverage}/${report.portfolio.targetsTotal} targets (${report.portfolio.coveragePercent}%) |`);
+  }
   out.push(`| New since last run | ${s.new} new, ${s.worsened} worsened, ${s.resolved} resolved |`);
   if (s.suppressed) out.push(`| Suppressed by .airtight/config.json | ${s.suppressed} |`);
   out.push('');
@@ -172,6 +179,36 @@ export function renderWatchMarkdown(report) {
   out.push('');
   for (const n of cov.notCovered) out.push(`- ${n}`);
   out.push('');
+
+  // ---- portfolio & concentration
+  if (report.portfolio && (report.portfolio.targetsTotal > 1 || report.portfolio.sharedRisks.length > 0)) {
+    out.push('## Portfolio & vendor concentration');
+    out.push('');
+    out.push(`- Targets with complete coverage: ${report.portfolio.targetsCompleteCoverage}/${report.portfolio.targetsTotal} (${report.portfolio.coveragePercent}%)`);
+    out.push(`- EOL / outdated components: ${report.portfolio.eolComponents} · Overdue KEV: ${report.portfolio.overdueKev} · Forensic triage required: ${report.portfolio.forensicTriageRequired}`);
+    out.push('');
+    if (report.portfolio.sharedRisks.length > 0) {
+      out.push('| Kind | Dependency / Control Plane | Targets | Severity |');
+      out.push('|---|---|---:|---|');
+      for (const sr of report.portfolio.sharedRisks) {
+        out.push(`| ${cell(sr.kind)} | ${cell(sr.name)} | ${sr.targetCount} (${cell(sr.targets.join(', '))}) | ${sr.severity} |`);
+      }
+      out.push('');
+    }
+  }
+
+  // ---- pins
+  if (Array.isArray(report.pins) && report.pins.length > 0) {
+    out.push('## Pin hygiene: Terraform & GitHub Actions');
+    out.push('');
+    out.push('| Severity | Kind | Target | Location | Issue | Fix |');
+    out.push('|---|---|---|---|---|---|');
+    for (const p of report.pins.slice(0, 40)) {
+      out.push(`| ${p.severity} | ${cell(p.kind)} | ${cell(p.ref)} | \`${cell(p.file)}:${p.line}\` | ${cell(p.issue)} | ${cell(p.fix)} |`);
+    }
+    if (report.pins.length > 40) out.push(`| | | | | | _${report.pins.length - 40} more in JSON output_ |`);
+    out.push('');
+  }
 
   // ---- no fix
   const nofix = report.advisories.filter((a) => a.kind === 'advisory' && !a.fixedIn);
