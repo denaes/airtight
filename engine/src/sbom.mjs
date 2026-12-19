@@ -1,7 +1,7 @@
 // CycloneDX 1.5 SBOM generation.
 //
 // Emits valid CycloneDX 1.5 JSON documents with purl component references
-// across npm, PyPI, crates.io, and Go ecosystems.
+// across npm, PyPI, crates.io, Go, Packagist, RubyGems, Maven, and NuGet ecosystems.
 
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -17,10 +17,16 @@ export function toPurl(ecosystem, name, version) {
   else if (eco === 'pypi') type = 'pypi';
   else if (eco === 'crates.io' || eco === 'cargo') type = 'cargo';
   else if (eco === 'go' || eco === 'golang') type = 'golang';
+  else if (eco === 'packagist' || eco === 'composer') type = 'composer';
+  else if (eco === 'rubygems' || eco === 'gem') type = 'gem';
+  else if (eco === 'maven') type = 'maven';
+  else if (eco === 'nuget') type = 'nuget';
 
   let formattedName = name;
   if (type === 'npm' && name.startsWith('@')) {
     formattedName = name.replace(/^@/, '%40');
+  } else if (type === 'maven' && name.includes(':')) {
+    formattedName = name.replace(':', '/');
   }
   return `pkg:${type}/${formattedName}@${version}`;
 }

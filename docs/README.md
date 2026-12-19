@@ -8,7 +8,7 @@ report you read later.
 ## Start here
 
 - **[Getting started](getting-started.md)** — install, `init`, first audit.
-- **[Commands](commands.md)** — the 18 commands and what each is for.
+- **[Commands](commands.md)** — the 19 commands and what each is for.
 - **[Harnesses](harnesses.md)** — the 18 supported agents, with honest
   confidence tiers.
 

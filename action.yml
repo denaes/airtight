@@ -6,12 +6,16 @@ branding:
   color: 'blue'
 
 inputs:
+  command:
+    description: 'Command to run: detect (default) or watch'
+    required: false
+    default: 'detect'
   paths:
     description: 'Paths or directories to scan (separated by space)'
     required: false
     default: '.'
   format:
-    description: 'Output format (sarif, json, or text)'
+    description: 'Output format (sarif, json, markdown, or text)'
     required: false
     default: 'sarif'
   sarif-file:
@@ -46,6 +50,26 @@ inputs:
     description: 'Post inline PR review comments with suggested fixes on pull_request events'
     required: false
     default: 'false'
+  offline:
+    description: 'Do not make network calls; use cached advisory/lifecycle data only'
+    required: false
+    default: 'false'
+  require-advisories:
+    description: 'Exit 1 if dependency advisory or lifecycle lookups are incomplete'
+    required: false
+    default: 'false'
+  fail-on:
+    description: 'Policy for watch mode: none, any, new, overdue, kev, critical, high, medium, low'
+    required: false
+    default: ''
+  exposure:
+    description: 'Exposure override for watch mode: internet-facing, internal, or unknown'
+    required: false
+    default: ''
+  watch-state:
+    description: 'State JSON path for watch delta tracking (defaults to .airtight/watch-state.json)'
+    required: false
+    default: ''
   fail-on-findings:
     description: 'Fail the step if findings are present'
     required: false
@@ -68,7 +92,7 @@ runs:
     - name: Set up Node.js
       uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
       with:
-        node-version: '20'
+        node-version: '24'
 
     - name: Run Airtight Scan
       id: scan
@@ -85,28 +109,67 @@ runs:
         fi
         export AIRTIGHT_RULES="$RULES"
 
-        CMD_ARGS=("detect" "--format" "${{ inputs.format }}")
+        MODE="${{ inputs.command }}"
+        if [ "$MODE" = "watch" ]; then
+          WATCH_FMT="${{ inputs.format }}"
+          if [ "$WATCH_FMT" = "sarif" ]; then
+            WATCH_FMT="markdown"
+          fi
+          CMD_ARGS=("watch" "--format" "$WATCH_FMT")
+          if [ "${{ inputs.offline }}" = "true" ]; then
+            CMD_ARGS+=("--offline")
+          fi
+          if [ "${{ inputs.require-advisories }}" = "true" ]; then
+            CMD_ARGS+=("--require-advisories")
+          fi
+          if [ -n "${{ inputs.fail-on }}" ]; then
+            CMD_ARGS+=("--fail-on" "${{ inputs.fail-on }}")
+          fi
+          if [ -n "${{ inputs.exposure }}" ]; then
+            CMD_ARGS+=("--exposure" "${{ inputs.exposure }}")
+          fi
+          if [ -n "${{ inputs.watch-state }}" ]; then
+            CMD_ARGS+=("--state" "${{ inputs.watch-state }}")
+          fi
+        else
+          CMD_ARGS=("detect" "--format" "${{ inputs.format }}")
 
-        if [ -n "${{ inputs.baseline }}" ]; then
-          CMD_ARGS+=("--baseline" "${{ inputs.baseline }}")
-        fi
+          if [ -n "${{ inputs.baseline }}" ]; then
+            CMD_ARGS+=("--baseline" "${{ inputs.baseline }}")
+          fi
 
-        if [ -n "${{ inputs.since }}" ]; then
-          CMD_ARGS+=("--since" "${{ inputs.since }}")
-        fi
+          if [ -n "${{ inputs.since }}" ]; then
+            CMD_ARGS+=("--since" "${{ inputs.since }}")
+          fi
 
-        if [ -n "${{ inputs.tier }}" ]; then
-          CMD_ARGS+=("--tier" "${{ inputs.tier }}")
-        fi
+          if [ -n "${{ inputs.tier }}" ]; then
+            CMD_ARGS+=("--tier" "${{ inputs.tier }}")
+          fi
 
-        if [ -n "${{ inputs.pack }}" ]; then
-          CMD_ARGS+=("--pack" "${{ inputs.pack }}")
+          if [ -n "${{ inputs.pack }}" ]; then
+            CMD_ARGS+=("--pack" "${{ inputs.pack }}")
+          fi
+
+          if [ "${{ inputs.offline }}" = "true" ]; then
+            CMD_ARGS+=("--offline")
+          fi
+
+          if [ "${{ inputs.require-advisories }}" = "true" ]; then
+            CMD_ARGS+=("--require-advisories")
+          fi
         fi
 
         CMD_ARGS+=(${{ inputs.paths }})
 
         SCAN_EXIT=0
-        if [ "${{ inputs.format }}" = "sarif" ]; then
+        if [ "$MODE" = "watch" ]; then
+          WATCH_OUT=$(node "$ENGINE" "${CMD_ARGS[@]}") || SCAN_EXIT=$?
+          printf '%s\n' "$WATCH_OUT"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '%s\n' "$WATCH_OUT" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "findings-count=0" >> "$GITHUB_OUTPUT"
+        elif [ "${{ inputs.format }}" = "sarif" ]; then
           SARIF_FILE="${{ inputs.sarif-file }}"
           node "$ENGINE" "${CMD_ARGS[@]}" > "$SARIF_FILE" || SCAN_EXIT=$?
           echo "sarif-path=$SARIF_FILE" >> "$GITHUB_OUTPUT"
@@ -122,7 +185,7 @@ runs:
         echo "exit-code=$SCAN_EXIT" >> "$GITHUB_OUTPUT"
 
     - name: Upload SARIF report to GitHub Code Scanning
-      if: ${{ inputs.upload-sarif == 'true' && inputs.format == 'sarif' }}
+      if: ${{ inputs.command != 'watch' && inputs.upload-sarif == 'true' && inputs.format == 'sarif' }}
       uses: github/codeql-action/upload-sarif@1190a975f95ce23525efb6a3fc21ea29567c1b52 # v3.38.2
       with:
         sarif_file: ${{ inputs.sarif-file }}

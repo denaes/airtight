@@ -28,10 +28,12 @@ import { scanWorkspaceShield, inspectContentForShield, sanitizeContent } from '.
 import { compileDashboardData } from './dashboard.mjs';
 import { scanDiff } from './diff.mjs';
 import { buildSecurityGuide, renderGuideText, renderGuideCompact } from './guide.mjs';
+import { runWatch, DEFAULT_STATE_PATH } from './watch.mjs';
+import { renderWatchMarkdown, renderWatchJson, renderWatchText } from './watch-render.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SERVER_NAME = 'airtight';
-export const SERVER_VERSION = '0.13.1';
+export const SERVER_VERSION = '0.14.0';
 export const PROTOCOL_VERSION = '2024-11-05';
 
 function loadRulesBundle(env = process.env) {
@@ -77,6 +79,10 @@ export const TOOLS = [
           type: 'string',
           enum: ['text', 'json', 'compact'],
           description: 'Output format: "text", "json", or "compact" for token-optimized 1-line output (default: "text")',
+        },
+        offline: {
+          type: 'boolean',
+          description: 'If true, skip network advisory lookups and read only from cache',
         },
       },
     },
@@ -363,6 +369,56 @@ export const TOOLS = [
       },
     },
   },
+  {
+    name: 'airtight_watch',
+    description: 'Run dependency CVE and runtime/infrastructure end-of-life monitoring across lockfiles, SBOMs, or declared components with EPSS/KEV ranking, import-level reachability, delta tracking, and explicit coverage.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        paths: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Repository or directory paths to scan (default: ["."])',
+        },
+        components: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Explicit components to check, e.g. ["npm:lodash@4.17.15"]',
+        },
+        sboms: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'CycloneDX SBOM file paths to check',
+        },
+        exposure: {
+          type: 'string',
+          enum: ['internet-facing', 'internal', 'unknown'],
+          description: 'Override per-repo exposure derived from infrastructure files',
+        },
+        offline: {
+          type: 'boolean',
+          description: 'Use cached advisory/lifecycle data only (no network)',
+        },
+        noComponents: {
+          type: 'boolean',
+          description: 'Skip runtime, container image, and Terraform end-of-life checks',
+        },
+        noReachability: {
+          type: 'boolean',
+          description: 'Skip static import-level reachability tagging',
+        },
+        noState: {
+          type: 'boolean',
+          description: 'Do not read or write the watch delta state file',
+        },
+        format: {
+          type: 'string',
+          enum: ['json', 'markdown', 'text'],
+          description: 'Output format (default: "json")',
+        },
+      },
+    },
+  },
 ];
 
 export async function handleToolCall(name, args = {}, { root = process.cwd(), env = process.env } = {}) {
@@ -400,7 +456,7 @@ export async function handleToolCall(name, args = {}, { root = process.cwd(), en
           if (allDeps.length > 0) {
             const { advisories, coverage } = await lookupAdvisories(allDeps, {
               cacheDir: join(root, '.airtight', 'cache', 'osv.json'),
-              offline: false,
+              offline: Boolean(args.offline || env.AIRTIGHT_OFFLINE),
             });
             scanned.meta = { ...scanned.meta, advisories: coverage };
             for (const adv of advisories) {
@@ -692,6 +748,32 @@ export async function handleToolCall(name, args = {}, { root = process.cwd(), en
       const data = compileDashboardData(root, { paths });
       return {
         content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+      };
+    }
+
+    case 'airtight_watch': {
+      const config = loadConfig(root);
+      const isSuppressed = buildFilter(config);
+      const paths = args.paths?.length || args.components?.length || args.sboms?.length ? (args.paths || []) : ['.'];
+      const report = await runWatch({
+        root,
+        paths,
+        components: args.components || [],
+        sboms: args.sboms || [],
+        exposure: args.exposure,
+        offline: Boolean(args.offline || env.AIRTIGHT_OFFLINE),
+        inventory: !args.noComponents,
+        reachability: !args.noReachability,
+        statePath: args.noState ? null : DEFAULT_STATE_PATH,
+        isSuppressed,
+        cacheDir: join(root, '.airtight', 'cache'),
+      });
+      const format = args.format || 'json';
+      const text = format === 'markdown' ? renderWatchMarkdown(report)
+        : format === 'text' ? renderWatchText(report)
+          : renderWatchJson(report);
+      return {
+        content: [{ type: 'text', text }],
       };
     }
 

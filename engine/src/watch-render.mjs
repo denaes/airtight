@@ -80,8 +80,11 @@ export function renderWatchMarkdown(report) {
           a.isNew ? 'new' : null,
         ].filter(Boolean).map((f) => `\`${f}\``).join(' ');
         const isLife = a.kind === 'lifecycle';
+        const reachLabel = !isLife && a.reachable && a.reachable !== 'n/a'
+          ? ` · reach: ${a.reachable}${a.reachableEvidence ? ` (${a.reachableEvidence})` : ''}`
+          : '';
         out.push(`${a.rank}. **${a.package.name}** ${a.package.version} → ${isLife && !a.upgradeTo ? '**move to a supported release**' : target} ${flags}`.trimEnd());
-        out.push(`   - ${a.target} · ${isLife ? `component (${a.state})` : `${a.package.ecosystem} · ${a.direct === true ? 'direct' : a.direct === false ? 'transitive' : 'direct/transitive unknown'} · ${a.scope}`} · ${a.severity} · due ${a.dueDate}`);
+        out.push(`   - ${a.target} · ${isLife ? `component (${a.state})` : `${a.package.ecosystem} · ${a.direct === true ? 'direct' : a.direct === false ? 'transitive' : 'direct/transitive unknown'} · ${a.scope}${reachLabel}`} · ${a.severity} · due ${a.dueDate}`);
         if (!isLife) out.push(`   - Fixes: ${a.advisories.join(', ')}`);
         out.push(`   - Why this priority: ${a.why.join('; ')}`);
         for (const step of a.steps) out.push(`   - ${step}`);
@@ -184,11 +187,11 @@ export function renderWatchMarkdown(report) {
   out.push('');
   if (report.advisories.length === 0) out.push('_None._');
   else {
-    out.push('| Due | Sev | Advisory | Package | Fixed in | EPSS | KEV | Path | Status |');
-    out.push('|---|---|---|---|---|---|---|---|---|');
+    out.push('| Due | Sev | Advisory | Package | Fixed in | EPSS | KEV | Path | Reach | Status |');
+    out.push('|---|---|---|---|---|---|---|---|---|---|');
     for (const a of report.advisories) {
       const ids = [a.advisory, ...(a.cve && a.cve !== a.advisory ? [a.cve] : [])].join(' / ');
-      out.push(`| ${a.dueDate} | ${a.severity} | ${cell(ids)} | ${cell(pkgRef(a.package))} | ${a.fixedIn || 'none'} | ${pct(a.epss)} | ${a.kev ? 'yes' : 'no'} | ${a.kind === 'lifecycle' ? 'component' : a.direct === true ? 'direct' : a.direct === false ? 'transitive' : '?'} | ${a.status}${a.overdue ? ', overdue' : ''} |`);
+      out.push(`| ${a.dueDate} | ${a.severity} | ${cell(ids)} | ${cell(pkgRef(a.package))} | ${a.fixedIn || 'none'} | ${pct(a.epss)} | ${a.kev ? 'yes' : 'no'} | ${a.kind === 'lifecycle' ? 'component' : a.direct === true ? 'direct' : a.direct === false ? 'transitive' : '?'} | ${a.reachable || 'unknown'} | ${a.status}${a.overdue ? ', overdue' : ''} |`);
     }
     out.push('');
     for (const a of report.advisories) {
@@ -201,7 +204,7 @@ export function renderWatchMarkdown(report) {
   out.push('## How to read this');
   out.push('');
   out.push('- Priority comes from severity, then EPSS and CISA KEV, then exposure (see above), and is relaxed for dev-only dependencies. Due dates run from the day an advisory was first seen by this state file.');
-  out.push('- **Reachable is always `unknown`.** No call-graph analysis is done, so an advisory here may not be exploitable in your code. Do not read the list as a list of exploitable bugs.');
+  out.push('- **Reachability is import-level only.** `imported-prod` means a direct import was found in non-test source, `imported-test-only` only in tests, `transitive-only` means not directly imported (it may still be called by a parent dependency), `not-imported` means no static import was matched, and `unknown` means no source was scanned or mapping is positive-only. No call-graph analysis is done.');
   out.push('- Re-run on a schedule: new advisories are published against lockfiles that did not change.');
   out.push('');
 

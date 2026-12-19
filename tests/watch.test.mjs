@@ -45,13 +45,18 @@ test('parseComponent reads ecosystem:name@version and purls', () => {
   assert.deepEqual(parseComponent('pypi:requests@2.31.0'), { name: 'requests', version: '2.31.0', ecosystem: 'PyPI' });
   assert.deepEqual(parseComponent('pkg:npm/%40scope/pkg@1.2.3'), { name: '@scope/pkg', version: '1.2.3', ecosystem: 'npm' });
   assert.deepEqual(parseComponent('pkg:golang/github.com/x/y@v1.0.0'), { name: 'github.com/x/y', version: 'v1.0.0', ecosystem: 'Go' });
+  assert.equal(parseComponent('pkg:golang/github.com/x/y@v1.0.0').ecosystem, 'Go');
+  assert.deepEqual(parseComponent('maven:org.apache.logging.log4j:log4j-core@2.14.1'), { name: 'org.apache.logging.log4j:log4j-core', version: '2.14.1', ecosystem: 'Maven' });
+  assert.deepEqual(parseComponent('composer:symfony/http-kernel@6.4.0'), { name: 'symfony/http-kernel', version: '6.4.0', ecosystem: 'Packagist' });
+  assert.deepEqual(parseComponent('gem:rack@2.2.8'), { name: 'rack', version: '2.2.8', ecosystem: 'RubyGems' });
+  assert.deepEqual(parseComponent('nuget:Newtonsoft.Json@13.0.1'), { name: 'Newtonsoft.Json', version: '13.0.1', ecosystem: 'NuGet' });
   assert.equal(parseComponent('lodash'), null);
   assert.equal(parseComponent('npm:lodash'), null);
-  assert.equal(parseComponent('ruby:rails@7.0.0'), null);
+  assert.equal(parseComponent('elixir:phoenix@1.7.0'), null);
 });
 
 test('componentsFromSbom reads CycloneDX purls', () => {
-  const sbom = JSON.stringify({ components: [{ purl: 'pkg:npm/lodash@4.17.15' }, { purl: 'pkg:maven/a/b@1' }, { name: 'no-purl' }] });
+  const sbom = JSON.stringify({ components: [{ purl: 'pkg:npm/lodash@4.17.15' }, { purl: 'pkg:hex/plug@1.15.0' }, { name: 'no-purl' }] });
   assert.deepEqual(componentsFromSbom(sbom), [{ name: 'lodash', version: '4.17.15', ecosystem: 'npm' }]);
 });
 
@@ -254,12 +259,74 @@ test('an empty inventory is reported as nothing checked', async () => {
 test('manifests that cannot be read are listed, not skipped silently', async () => {
   const dir = repo();
   try {
-    writeFileSync(join(dir, 'Gemfile.lock'), 'GEM\n');
-    writeFileSync(join(dir, 'pom.xml'), '<project/>');
+    writeFileSync(join(dir, 'mix.lock'), '%{}\n');
+    writeFileSync(join(dir, 'pubspec.lock'), 'packages: {}\n');
     const report = await watch(dir, BASE, { statePath: null });
     const files = report.coverage.uncovered.map((u) => u.file).sort();
-    assert.deepEqual(files, ['Gemfile.lock', 'pom.xml']);
+    assert.deepEqual(files, ['mix.lock', 'pubspec.lock']);
     assert.match(renderWatchMarkdown(report), /NOT read/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('import-level reachability tags prod, test-only, transitive-only, and not-imported honestly', async () => {
+  const dir = tmp();
+  try {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({
+      name: 'svc', version: '1.0.0',
+      dependencies: { lodash: '4.17.15', unused: '1.0.0' },
+      devDependencies: { jestlib: '1.0.0' },
+    }));
+    writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'svc', version: '1.0.0' },
+        'node_modules/lodash': { version: '4.17.15' },
+        'node_modules/unused': { version: '1.0.0' },
+        'node_modules/jestlib': { version: '1.0.0', dev: true },
+        'node_modules/subdep': { version: '1.0.0' },
+      },
+    }));
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    mkdirSync(join(dir, 'tests'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'app.js'), "import _ from 'lodash/merge';\nexport const x = _;\n");
+    writeFileSync(join(dir, 'tests', 'app.test.js'), "import 'jestlib';\n");
+
+    const mkVuln = (id, name) => ({
+      ...LODASH_VULN, id, aliases: [],
+      affected: [{ package: { name, ecosystem: 'npm' }, ranges: [{ events: [{ fixed: '9.0.0' }] }] }],
+    });
+    const report = await watch(dir, {
+      batch: {
+        'lodash@4.17.15': ['GHSA-lod-1'],
+        'unused@1.0.0': ['GHSA-unu-1'],
+        'jestlib@1.0.0': ['GHSA-jst-1'],
+        'subdep@1.0.0': ['GHSA-sub-1'],
+      },
+      vulns: {
+        'GHSA-lod-1': mkVuln('GHSA-lod-1', 'lodash'),
+        'GHSA-unu-1': mkVuln('GHSA-unu-1', 'unused'),
+        'GHSA-jst-1': mkVuln('GHSA-jst-1', 'jestlib'),
+        'GHSA-sub-1': mkVuln('GHSA-sub-1', 'subdep'),
+      },
+    }, { statePath: null });
+
+    const byPkg = Object.fromEntries(report.advisories.map((a) => [a.package.name, a]));
+    assert.equal(byPkg.lodash.reachable, 'imported-prod');
+    assert.equal(byPkg.lodash.reachableEvidence, 'src/app.js:1');
+    assert.equal(byPkg.jestlib.reachable, 'imported-test-only');
+    assert.equal(byPkg.unused.reachable, 'not-imported');
+    assert.equal(byPkg.subdep.reachable, 'transitive-only');
+    assert.equal(report.summary.byReachability['imported-prod'], 1);
+    assert.match(renderWatchMarkdown(report), /imported-prod/);
+    assert.match(renderWatchMarkdown(report), /import-level only/);
+
+    const skipped = await watch(dir, {
+      batch: { 'lodash@4.17.15': ['GHSA-lod-1'] },
+      vulns: { 'GHSA-lod-1': mkVuln('GHSA-lod-1', 'lodash') },
+    }, { statePath: null, reachability: false });
+    assert.equal(skipped.advisories[0].reachable, 'unknown');
+    assert.equal(skipped.coverage.reachability.enabled, false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

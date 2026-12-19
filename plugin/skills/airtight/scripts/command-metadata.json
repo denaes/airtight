@@ -23,6 +23,10 @@
     "description": "Review dependency and advisory risk with honest reachability reporting, plus manifest and lockfile hygiene. Use when the user asks about vulnerable dependencies, CVEs, or supply-chain risk in packages.",
     "argumentHint": "[manifest or package]"
   },
+  "watch": {
+    "description": "Monitor dependency CVEs and runtime/infrastructure end-of-life status across lockfiles, SBOMs, or declared components with EPSS/KEV ranking, import-level reachability, and delta tracking. Use when running recurring vulnerability monitoring, asking what changed since the last scan, or deciding which package upgrades to prioritize first.",
+    "argumentHint": "[paths]"
+  },
   "supply-chain": {
     "description": "Review the build pipeline: what can execute code with your credentials, and what can change unnoticed. CI triggers, token scope, action pinning, runners, provenance. Use when the user asks about CI security, GitHub Actions hardening, or build integrity.",
     "argumentHint": ""

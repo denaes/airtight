@@ -2,7 +2,7 @@
 
 # Commands
 
-18 commands in three categories. Each has a playbook the model loads on demand; the playbooks are the actual behaviour, and they live in [`skill/reference/`](../skill/reference/).
+19 commands in three categories. Each has a playbook the model loads on demand; the playbooks are the actual behaviour, and they live in [`skill/reference/`](../skill/reference/).
 
 ## Establish
 
@@ -87,6 +87,14 @@ Dependency and advisory review with honest reachability
 *When to use:* Use when the user asks about vulnerable dependencies, CVEs, or supply-chain risk in packages.
 
 [Playbook](../skill/reference/deps.md)
+
+### `/airtight watch [paths]`
+
+Ranked CVE and lifecycle watch with import reachability and delta tracking
+
+*When to use:* Use when running recurring vulnerability monitoring, asking what changed since the last scan, or deciding which package upgrades to prioritize first.
+
+[Playbook](../skill/reference/watch.md)
 
 ### `/airtight supply-chain`
 

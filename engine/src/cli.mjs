@@ -41,7 +41,7 @@ import { runWatch, shouldFail, FAIL_ON, DEFAULT_STATE_PATH } from './watch.mjs';
 import { renderWatchMarkdown, renderWatchJson, renderWatchText } from './watch-render.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERSION = '0.13.1';
+export const VERSION = '0.14.0';
 
 const USAGE = `airtight ${VERSION} — deterministic security rule engine
 
@@ -96,6 +96,7 @@ Options
   --state <file>         (watch) previous-run state (default .airtight/watch-state.json)
   --no-state             (watch) do not read or write state
   --no-components        (watch) skip the runtime/image/Terraform end-of-life checks
+  --no-reachability      (watch) skip static import-level reachability tagging
   --fail-on <policy>     (watch) none|any|new|overdue|kev|critical|high|medium|low
   --out <file>           (watch) write the report to a file
   --max-age <hours>      (watch) reuse cached advisory data younger than this (default 6)
@@ -206,6 +207,7 @@ function parseArgs(argv) {
     else if (a === '--no-state') opts.flags['no-state'] = true;
     else if (a === '--no-enrich') opts.flags['no-enrich'] = true;
     else if (a === '--no-components') opts.flags['no-components'] = true;
+    else if (a === '--no-reachability') opts.flags['no-reachability'] = true;
     else if (a === '--component') (opts.components ??= []).push(argv[++i]);
     else if (a === '--sbom') (opts.sboms ??= []).push(argv[++i]);
     else if (a === '--require-advisories') opts.flags['require-advisories'] = true;
@@ -409,6 +411,7 @@ async function cmdWatch(argv, io, env) {
     timeoutMs: Number(opts.flags['osv-timeout']) || undefined,
     enrich: !opts.flags['no-enrich'],
     inventory: !opts.flags['no-components'],
+    reachability: !opts.flags['no-reachability'],
     statePath: opts.flags['no-state'] ? null : (opts.flags.state || DEFAULT_STATE_PATH),
     writeState: !opts.flags['dry-run'],
     isSuppressed,

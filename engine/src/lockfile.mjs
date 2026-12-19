@@ -1,12 +1,16 @@
 // Lockfile detection and parsing across ecosystems.
 //
 // Supports:
-//   npm:       package-lock.json (v1, v2, v3)
+//   npm:       package-lock.json (v1, v2, v3), bun.lock (JSONC)
 //   yarn:      yarn.lock (v1 classic, v2 Berry)
-//   pnpm:      pnpm-lock.yaml (v5, v6, v9)
+//   pnpm:      pnpm-lock.yaml (v5, v6, v9, v10+ multi-doc)
 //   Rust:      Cargo.lock (TOML)
 //   Go:        go.sum
-//   Python:    requirements.txt, poetry.lock (TOML)
+//   Python:    requirements*.txt, poetry.lock (TOML), uv.lock (TOML), Pipfile.lock (JSON)
+//   PHP:       composer.lock (JSON)
+//   Ruby:      Gemfile.lock
+//   Java/JVM:  pom.xml, build.gradle, build.gradle.kts, gradle.lockfile
+//   .NET:      packages.lock.json (NuGet v1/v2)
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -22,10 +26,20 @@ const LOCKFILE_FILENAMES = new Set([
   'package-lock.json',
   'yarn.lock',
   'pnpm-lock.yaml',
+  'bun.lock',
   'Cargo.lock',
   'go.sum',
   'requirements.txt',
   'poetry.lock',
+  'uv.lock',
+  'Pipfile.lock',
+  'composer.lock',
+  'Gemfile.lock',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'gradle.lockfile',
+  'packages.lock.json',
 ]);
 
 /**
@@ -46,7 +60,7 @@ export function detectLockfiles(root) {
         if (SKIP_DIRS.has(entry.name)) continue;
         walk(join(dir, entry.name));
       } else if (entry.isFile()) {
-        if (LOCKFILE_FILENAMES.has(entry.name)) {
+        if (LOCKFILE_FILENAMES.has(entry.name) || isRequirementsName(entry.name)) {
           found.push(join(dir, entry.name));
         }
       }
@@ -79,17 +93,7 @@ export function detectLockfilesIn(paths, root = process.cwd()) {
 // Manifests and lockfiles of ecosystems this engine cannot read yet. They are
 // reported so a report can say "not covered" instead of looking clean.
 const UNSUPPORTED = new Map([
-  ['Gemfile.lock', 'Ruby (RubyGems)'],
-  ['composer.lock', 'PHP (Composer)'],
-  ['pom.xml', 'Java (Maven)'],
-  ['build.gradle', 'Java/Kotlin (Gradle)'],
-  ['build.gradle.kts', 'Java/Kotlin (Gradle)'],
-  ['gradle.lockfile', 'Java/Kotlin (Gradle)'],
-  ['packages.lock.json', '.NET (NuGet)'],
-  ['Pipfile.lock', 'Python (Pipenv)'],
-  ['uv.lock', 'Python (uv)'],
-  ['bun.lock', 'JavaScript (Bun)'],
-  ['bun.lockb', 'JavaScript (Bun)'],
+  ['bun.lockb', 'JavaScript (Bun binary)'],
   ['mix.lock', 'Elixir (Hex)'],
   ['pubspec.lock', 'Dart (pub)'],
   ['Podfile.lock', 'Swift/Obj-C (CocoaPods)'],
@@ -437,6 +441,353 @@ function parsePoetryLock(content, filePath) {
   }
 }
 
+function stripJsonc(text) {
+  // Remove // and /* */ comments and trailing commas outside string literals.
+  let out = '';
+  let inStr = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inStr) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      if (i < text.length) out += '\n';
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i++;
+      continue;
+    }
+    out += ch;
+  }
+  // Strip trailing commas before } or ] outside strings.
+  let clean = '';
+  inStr = false;
+  escaped = false;
+  for (let i = 0; i < out.length; i++) {
+    const ch = out[i];
+    if (inStr) {
+      clean += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      clean += ch;
+      continue;
+    }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < out.length && /\s/.test(out[j])) j++;
+      if (out[j] === '}' || out[j] === ']') continue;
+    }
+    clean += ch;
+  }
+  return clean;
+}
+
+function parseBunLock(content, filePath) {
+  try {
+    const data = JSON.parse(stripJsonc(content));
+    const dependencies = [];
+    const seen = new Set();
+    const pkgs = data?.packages;
+    if (pkgs && typeof pkgs === 'object') {
+      for (const [, entry] of Object.entries(pkgs)) {
+        const spec = Array.isArray(entry) ? entry[0] : (typeof entry === 'string' ? entry : null);
+        if (!spec || typeof spec !== 'string') continue;
+        // Skip workspace:, link:, file:, git+ entries without registry version
+        if (/@(?:workspace|link|file|portal):/i.test(spec)) continue;
+        const at = spec.startsWith('@') ? spec.indexOf('@', 1) : spec.indexOf('@');
+        if (at < 1) continue;
+        const name = spec.slice(0, at);
+        const version = spec.slice(at + 1);
+        if (!name || !version || /^(?:git\+|https?:|ssh:|workspace:|file:|link:)/i.test(version)) continue;
+        const key = `${name}@${version}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        dependencies.push({ name, version, ecosystem: 'npm', lockfile: filePath });
+      }
+    }
+    return { dependencies };
+  } catch {
+    return { dependencies: [] };
+  }
+}
+
+function parseUvLock(content, filePath) {
+  try {
+    const dependencies = [];
+    const seen = new Set();
+    const blocks = content.split('[[package]]');
+    for (let i = 1; i < blocks.length; i++) {
+      const block = blocks[i];
+      // Skip local virtual workspace root entries.
+      if (/source\s*=\s*\{\s*(?:virtual|editable)\s*=/.test(block)) continue;
+      const nameMatch = block.match(/^\s*name\s*=\s*["']([^"']+)["']/m);
+      const verMatch = block.match(/^\s*version\s*=\s*["']([^"']+)["']/m);
+      if (nameMatch && verMatch) {
+        const name = nameMatch[1];
+        const version = verMatch[1];
+        const key = `${name.toLowerCase()}@${version}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          dependencies.push({ name, version, ecosystem: 'PyPI', lockfile: filePath });
+        }
+      }
+    }
+    return { dependencies };
+  } catch {
+    return { dependencies: [] };
+  }
+}
+
+function parsePipfileLock(content, filePath) {
+  try {
+    const data = JSON.parse(content);
+    const dependencies = [];
+    const seen = new Set();
+    const sections = [
+      [data?.default, 'prod'],
+      [data?.develop, 'dev'],
+    ];
+    for (const [section, scope] of sections) {
+      if (!section || typeof section !== 'object') continue;
+      for (const [name, info] of Object.entries(section)) {
+        const rawVer = typeof info === 'string' ? info : info?.version;
+        if (!rawVer || typeof rawVer !== 'string') continue;
+        const version = rawVer.replace(/^[=<>!~]+/, '').trim();
+        if (!version || version === '*') continue;
+        const key = `${name.toLowerCase()}@${version}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        dependencies.push({ name, version, ecosystem: 'PyPI', lockfile: filePath, scope });
+      }
+    }
+    return { dependencies };
+  } catch {
+    return { dependencies: [] };
+  }
+}
+
+function parseComposerLock(content, filePath) {
+  try {
+    const data = JSON.parse(content);
+    const dependencies = [];
+    const seen = new Set();
+    const sections = [
+      [data?.packages, 'prod'],
+      [data?.['packages-dev'], 'dev'],
+    ];
+    for (const [list, scope] of sections) {
+      if (!Array.isArray(list)) continue;
+      for (const pkg of list) {
+        if (!pkg?.name || !pkg?.version) continue;
+        const raw = String(pkg.version).trim();
+        if (/^dev-/i.test(raw)) continue;
+        const version = /^v\d/.test(raw) ? raw.slice(1) : raw;
+        const key = `${pkg.name.toLowerCase()}@${version}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        dependencies.push({ name: pkg.name, version, ecosystem: 'Packagist', lockfile: filePath, scope });
+      }
+    }
+    return { dependencies };
+  } catch {
+    return { dependencies: [] };
+  }
+}
+
+function parseGemfileLock(content, filePath) {
+  try {
+    const dependencies = [];
+    const seen = new Set();
+    const lines = content.split('\n');
+    let inGem = false;
+    let inSpecs = false;
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/\r$/, '');
+      if (/^[A-Z][A-Z0-9_]*$/.test(line)) {
+        inGem = line === 'GEM';
+        inSpecs = false;
+        continue;
+      }
+      if (!inGem) continue;
+      if (/^  specs:\s*$/.test(line)) {
+        inSpecs = true;
+        continue;
+      }
+      if (inSpecs && /^  \S/.test(line)) {
+        inSpecs = false;
+        continue;
+      }
+      if (!inSpecs) continue;
+      const m = line.match(/^    ([A-Za-z0-9_.-]+)\s+\(([^)\s]+)\)\s*$/);
+      if (!m) continue;
+      const name = m[1];
+      const version = m[2].replace(/-(?:x86(?:_64)?|arm64|aarch64|java|ruby|mingw\w*|mswin\w*|darwin\w*|linux\w*)(?:-[\w.]+)?$/i, '');
+      const key = `${name}@${version}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      dependencies.push({ name, version, ecosystem: 'RubyGems', lockfile: filePath });
+    }
+    return { dependencies };
+  } catch {
+    return { dependencies: [] };
+  }
+}
+
+function xmlTag(block, tag) {
+  const m = block.match(new RegExp(`<${tag}>\\s*([^<]+?)\\s*</${tag}>`));
+  return m ? m[1].trim() : null;
+}
+
+function parsePomXml(content, filePath) {
+  try {
+    // Strip XML comments to avoid matching commented-out dependencies.
+    const xml = content.replace(/<!--[\s\S]*?-->/g, '');
+    const props = new Map();
+    const propsBlock = xml.match(/<properties>([\s\S]*?)<\/properties>/);
+    if (propsBlock) {
+      for (const m of propsBlock[1].matchAll(/<([A-Za-z0-9_.-]+)>\s*([^<]+?)\s*<\/\1>/g)) {
+        props.set(m[1], m[2].trim());
+      }
+    }
+    const projectVerMatch = xml.match(/<\/parent>[\s\S]*?<version>\s*([^<]+?)\s*<\/version>/);
+    if (projectVerMatch && !projectVerMatch[1].includes('$')) {
+      props.set('project.version', projectVerMatch[1].trim());
+    }
+    const resolveProp = (v) => {
+      if (!v) return null;
+      const out = v.replace(/\$\{([^}]+)\}/g, (_, k) => props.get(k) ?? `\${${k}}`);
+      return out.includes('${') ? null : out;
+    };
+
+    const dependencies = [];
+    const seen = new Set();
+    for (const m of xml.matchAll(/<dependency>([\s\S]*?)<\/dependency>/g)) {
+      const block = m[1];
+      const groupId = resolveProp(xmlTag(block, 'groupId'));
+      const artifactId = resolveProp(xmlTag(block, 'artifactId'));
+      const version = resolveProp(xmlTag(block, 'version'));
+      if (!groupId || !artifactId || !version) continue;
+      const scopeRaw = (xmlTag(block, 'scope') || 'compile').toLowerCase();
+      const scope = scopeRaw === 'test' ? 'dev' : 'prod';
+      const name = `${groupId}:${artifactId}`;
+      const key = `${name}@${version}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      dependencies.push({ name, version, ecosystem: 'Maven', lockfile: filePath, direct: true, scope });
+    }
+    return { dependencies };
+  } catch {
+    return { dependencies: [] };
+  }
+}
+
+function parseGradleLockfile(content, filePath) {
+  try {
+    const dependencies = [];
+    const seen = new Set();
+    for (const rawLine of content.split('\n')) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#') || line.startsWith('empty=')) continue;
+      const eq = line.indexOf('=');
+      if (eq === -1) continue;
+      const coord = line.slice(0, eq).trim();
+      const configs = line.slice(eq + 1).split(',').map((c) => c.trim()).filter(Boolean);
+      const parts = coord.split(':');
+      if (parts.length < 3) continue;
+      const [groupId, artifactId, version] = parts;
+      if (!groupId || !artifactId || !version) continue;
+      const name = `${groupId}:${artifactId}`;
+      const key = `${name}@${version}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const isDev = configs.length > 0 && configs.every((c) => /test/i.test(c));
+      dependencies.push({ name, version, ecosystem: 'Maven', lockfile: filePath, scope: isDev ? 'dev' : 'prod' });
+    }
+    return { dependencies };
+  } catch {
+    return { dependencies: [] };
+  }
+}
+
+function parseGradleBuild(content, filePath) {
+  try {
+    const dependencies = [];
+    const seen = new Set();
+    const re = /\b(implementation|api|compileOnly|runtimeOnly|testImplementation|testCompileOnly|testRuntimeOnly|androidTestImplementation|classpath)\s*\(?\s*(["'])([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+):([^"'$\s{}]+)\2/g;
+    for (const rawLine of content.split('\n')) {
+      const line = rawLine.replace(/\/\/.*$/, '');
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(line)) !== null) {
+        const cfg = m[1];
+        const groupId = m[3];
+        const artifactId = m[4];
+        const version = m[5];
+        if (!version || version === '+') continue;
+        const name = `${groupId}:${artifactId}`;
+        const key = `${name}@${version}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const scope = /test/i.test(cfg) ? 'dev' : 'prod';
+        dependencies.push({ name, version, ecosystem: 'Maven', lockfile: filePath, direct: true, scope });
+      }
+    }
+    return { dependencies };
+  } catch {
+    return { dependencies: [] };
+  }
+}
+
+function parseNugetPackagesLock(content, filePath) {
+  try {
+    const data = JSON.parse(content);
+    const dependencies = [];
+    const seen = new Set();
+    const frameworks = data?.dependencies;
+    if (frameworks && typeof frameworks === 'object') {
+      for (const pkgs of Object.values(frameworks)) {
+        if (!pkgs || typeof pkgs !== 'object') continue;
+        for (const [name, info] of Object.entries(pkgs)) {
+          if (!info || typeof info !== 'object') continue;
+          const version = info.resolved;
+          if (!version || typeof version !== 'string') continue;
+          if (info.type === 'Project') continue;
+          const key = `${name.toLowerCase()}@${version}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const direct = info.type === 'Direct' ? true : info.type === 'Transitive' ? false : undefined;
+          const entry = { name, version, ecosystem: 'NuGet', lockfile: filePath };
+          if (direct !== undefined) entry.direct = direct;
+          dependencies.push(entry);
+        }
+      }
+    }
+    return { dependencies };
+  } catch {
+    return { dependencies: [] };
+  }
+}
+
 /**
  * Parses a lockfile content string or file at filePath and extracts dependencies.
  * Fails open on corrupt syntax, returning { dependencies: [] }.
@@ -454,12 +805,19 @@ export function parseLockfile(filePath, content) {
   if (name === 'package-lock.json') return parsePackageLock(content, filePath);
   if (name === 'yarn.lock') return parseYarnLock(content, filePath);
   if (name === 'pnpm-lock.yaml') return parsePnpmLock(content, filePath);
+  if (name === 'bun.lock') return parseBunLock(content, filePath);
   if (name === 'Cargo.lock') return parseCargoLock(content, filePath);
   if (name === 'go.sum') return parseGoSum(content, filePath);
-  if (name === 'requirements.txt' || (name.startsWith('requirements-') && name.endsWith('.txt'))) {
-    return parseRequirementsTxt(content, filePath);
-  }
+  if (isRequirementsName(name)) return parseRequirementsTxt(content, filePath);
   if (name === 'poetry.lock') return parsePoetryLock(content, filePath);
+  if (name === 'uv.lock') return parseUvLock(content, filePath);
+  if (name === 'Pipfile.lock') return parsePipfileLock(content, filePath);
+  if (name === 'composer.lock') return parseComposerLock(content, filePath);
+  if (name === 'Gemfile.lock') return parseGemfileLock(content, filePath);
+  if (name === 'pom.xml') return parsePomXml(content, filePath);
+  if (name === 'gradle.lockfile') return parseGradleLockfile(content, filePath);
+  if (name === 'build.gradle' || name === 'build.gradle.kts') return parseGradleBuild(content, filePath);
+  if (name === 'packages.lock.json') return parseNugetPackagesLock(content, filePath);
 
   return { dependencies: [] };
 }

@@ -105,7 +105,7 @@ test('MCP server lists all Airtight tools with inputSchema', async () => {
 
     assert.strictEqual(client.responses.length, 1);
     const { tools } = client.responses[0].result;
-    assert.strictEqual(tools.length, 14);
+    assert.strictEqual(tools.length, 15);
 
     const names = tools.map((t) => t.name);
     assert.ok(names.includes('airtight_detect'));
@@ -122,6 +122,7 @@ test('MCP server lists all Airtight tools with inputSchema', async () => {
     assert.ok(names.includes('airtight_guard_tool'));
     assert.ok(names.includes('airtight_shield'));
     assert.ok(names.includes('airtight_dashboard'));
+    assert.ok(names.includes('airtight_watch'));
 
     for (const tool of tools) {
       assert.ok(tool.description);
@@ -324,6 +325,39 @@ test('MCP server executes airtight_guide and returns pre-edit invariants', async
     assert.ok(data.matchedTopics.some((t) => t.id === 'auth'));
     assert.ok(data.frameworks.some((f) => f.id === 'express'));
     assert.ok(data.matchedTopics[0].invariants.length > 0);
+  } finally {
+    client.close();
+  }
+});
+
+test('MCP server executes airtight_watch in offline mode with explicit schema', async () => {
+  const client = createMockMcpClient();
+  try {
+    await client.send({
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: {
+        name: 'airtight_watch',
+        arguments: {
+          paths: ['.'],
+          offline: true,
+          noComponents: true,
+          noState: true,
+          format: 'json',
+        },
+      },
+    });
+
+    // Wait briefly for async tool execution over PassThrough
+    for (let i = 0; i < 40 && client.responses.length === 0; i++) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.strictEqual(client.responses.length, 1);
+    const data = JSON.parse(client.responses[0].result.content[0].text);
+    assert.strictEqual(data.schema, 'airtight.watch/1');
+    assert.ok(data.coverage?.reachability);
+    assert.strictEqual(data.coverage.reachability.basis, 'import-scan');
   } finally {
     client.close();
   }

@@ -495,3 +495,155 @@ test('queryOsv fails open on network failure and timeout', async () => {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('parseLockfile parses bun.lock JSONC with trailing commas and skips workspace deps', () => {
+  const content = `{
+  "lockfileVersion": 1,
+  "packages": {
+    "lodash": ["lodash@4.17.21", "", {}, "sha512-abc",],
+    "@scope/pkg": ["@scope/pkg@1.2.3", "", {}, "sha512-def",],
+    "local": ["local@workspace:packages/local",],
+  },
+}`;
+  const res = parseLockfile('bun.lock', content);
+  assert.deepEqual(res.dependencies, [
+    { name: 'lodash', version: '4.17.21', ecosystem: 'npm', lockfile: 'bun.lock' },
+    { name: '@scope/pkg', version: '1.2.3', ecosystem: 'npm', lockfile: 'bun.lock' },
+  ]);
+});
+
+test('parseLockfile parses uv.lock and skips virtual workspace packages', () => {
+  const content = `version = 1
+
+[[package]]
+name = "my-app"
+version = "0.1.0"
+source = { virtual = "." }
+
+[[package]]
+name = "requests"
+version = "2.32.3"
+source = { registry = "https://pypi.org/simple" }
+`;
+  const res = parseLockfile('uv.lock', content);
+  assert.deepEqual(res.dependencies, [
+    { name: 'requests', version: '2.32.3', ecosystem: 'PyPI', lockfile: 'uv.lock' },
+  ]);
+});
+
+test('parseLockfile parses Pipfile.lock with prod/dev scopes', () => {
+  const content = JSON.stringify({
+    default: { flask: { version: '==3.0.3' } },
+    develop: { pytest: { version: '==8.2.0' } },
+  });
+  const res = parseLockfile('Pipfile.lock', content);
+  assert.deepEqual(res.dependencies, [
+    { name: 'flask', version: '3.0.3', ecosystem: 'PyPI', lockfile: 'Pipfile.lock', scope: 'prod' },
+    { name: 'pytest', version: '8.2.0', ecosystem: 'PyPI', lockfile: 'Pipfile.lock', scope: 'dev' },
+  ]);
+});
+
+test('parseLockfile parses composer.lock with prod/dev scopes and trims leading v', () => {
+  const content = JSON.stringify({
+    packages: [{ name: 'symfony/http-kernel', version: 'v6.4.8' }],
+    'packages-dev': [{ name: 'phpunit/phpunit', version: '10.5.0' }, { name: 'foo/bar', version: 'dev-main' }],
+  });
+  const res = parseLockfile('composer.lock', content);
+  assert.deepEqual(res.dependencies, [
+    { name: 'symfony/http-kernel', version: '6.4.8', ecosystem: 'Packagist', lockfile: 'composer.lock', scope: 'prod' },
+    { name: 'phpunit/phpunit', version: '10.5.0', ecosystem: 'Packagist', lockfile: 'composer.lock', scope: 'dev' },
+  ]);
+});
+
+test('parseLockfile parses Gemfile.lock GEM specs and strips platform suffixes', () => {
+  const content = `GEM
+  remote: https://rubygems.org/
+  specs:
+    nokogiri (1.16.5-x86_64-linux)
+      racc (~> 1.4)
+    rack (2.2.9)
+
+PLATFORMS
+  ruby
+`;
+  const res = parseLockfile('Gemfile.lock', content);
+  assert.deepEqual(res.dependencies, [
+    { name: 'nokogiri', version: '1.16.5', ecosystem: 'RubyGems', lockfile: 'Gemfile.lock' },
+    { name: 'rack', version: '2.2.9', ecosystem: 'RubyGems', lockfile: 'Gemfile.lock' },
+  ]);
+});
+
+test('parseLockfile parses pom.xml with property resolution and test scope', () => {
+  const content = `<project>
+  <properties>
+    <log4j.version>2.14.1</log4j.version>
+  </properties>
+  <dependencies>
+    <!-- <dependency><groupId>bad</groupId><artifactId>skip</artifactId><version>1.0</version></dependency> -->
+    <dependency>
+      <groupId>org.apache.logging.log4j</groupId>
+      <artifactId>log4j-core</artifactId>
+      <version>\${log4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>junit</groupId>
+      <artifactId>junit</artifactId>
+      <version>4.13.2</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>`;
+  const res = parseLockfile('pom.xml', content);
+  assert.deepEqual(res.dependencies, [
+    { name: 'org.apache.logging.log4j:log4j-core', version: '2.14.1', ecosystem: 'Maven', lockfile: 'pom.xml', direct: true, scope: 'prod' },
+    { name: 'junit:junit', version: '4.13.2', ecosystem: 'Maven', lockfile: 'pom.xml', direct: true, scope: 'dev' },
+  ]);
+});
+
+test('parseLockfile parses gradle.lockfile and build.gradle.kts', () => {
+  const lock = `# comment\ncom.fasterxml.jackson.core:jackson-databind:2.13.0=compileClasspath,runtimeClasspath\norg.junit.jupiter:junit-jupiter:5.10.2=testCompileClasspath\nempty=\n`;
+  assert.deepEqual(parseLockfile('gradle.lockfile', lock).dependencies, [
+    { name: 'com.fasterxml.jackson.core:jackson-databind', version: '2.13.0', ecosystem: 'Maven', lockfile: 'gradle.lockfile', scope: 'prod' },
+    { name: 'org.junit.jupiter:junit-jupiter', version: '5.10.2', ecosystem: 'Maven', lockfile: 'gradle.lockfile', scope: 'dev' },
+  ]);
+
+  const kts = `dependencies {\n  implementation("org.slf4j:slf4j-api:2.0.13")\n  testImplementation('junit:junit:4.13.2')\n}\n`;
+  assert.deepEqual(parseLockfile('build.gradle.kts', kts).dependencies, [
+    { name: 'org.slf4j:slf4j-api', version: '2.0.13', ecosystem: 'Maven', lockfile: 'build.gradle.kts', direct: true, scope: 'prod' },
+    { name: 'junit:junit', version: '4.13.2', ecosystem: 'Maven', lockfile: 'build.gradle.kts', direct: true, scope: 'dev' },
+  ]);
+});
+
+test('parseLockfile parses NuGet packages.lock.json with direct/transitive tags', () => {
+  const content = JSON.stringify({
+    version: 1,
+    dependencies: {
+      'net8.0': {
+        'Newtonsoft.Json': { type: 'Direct', resolved: '13.0.1' },
+        'System.Text.Json': { type: 'Transitive', resolved: '8.0.0' },
+        MyLocalLib: { type: 'Project', resolved: '1.0.0' },
+      },
+    },
+  });
+  const res = parseLockfile('packages.lock.json', content);
+  assert.deepEqual(res.dependencies, [
+    { name: 'Newtonsoft.Json', version: '13.0.1', ecosystem: 'NuGet', lockfile: 'packages.lock.json', direct: true },
+    { name: 'System.Text.Json', version: '8.0.0', ecosystem: 'NuGet', lockfile: 'packages.lock.json', direct: false },
+  ]);
+});
+
+test('detectLockfiles discovers newly supported lockfiles and requirements-*.txt', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'airtight-lf-new-'));
+  try {
+    for (const f of ['bun.lock', 'uv.lock', 'Pipfile.lock', 'composer.lock', 'Gemfile.lock', 'pom.xml', 'gradle.lockfile', 'packages.lock.json', 'requirements-dev.txt']) {
+      writeFileSync(join(tmp, f), '');
+    }
+    const found = detectLockfiles(tmp).map((p) => p.split(/[\\/]/).pop()).sort();
+    assert.deepEqual(found, [
+      'Gemfile.lock', 'Pipfile.lock', 'bun.lock', 'composer.lock',
+      'gradle.lockfile', 'packages.lock.json', 'pom.xml', 'requirements-dev.txt', 'uv.lock',
+    ]);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

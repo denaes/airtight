@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-19
+
+### Added
+- **Expanded lockfile ecosystem coverage (`engine/src/lockfile.mjs`, `engine/src/sbom.mjs`, `engine/src/watch.mjs`)**: Added parsers for `uv.lock` (PyPI), `Pipfile.lock` (PyPI with prod/dev scope), `bun.lock` (npm JSONC), `composer.lock` (Packagist with prod/dev scope), `Gemfile.lock` (RubyGems), `pom.xml` (Maven with local `<properties>` resolution and test scope), `build.gradle` / `build.gradle.kts` / `gradle.lockfile` (Maven), and `packages.lock.json` (NuGet v1/v2 with direct/transitive tagging). Updated `toPurl()` in CycloneDX SBOM generation and upgrade hints in `watch`. `detectLockfiles()` now also discovers `requirements-*.txt`.
+- **Import-level reachability in `airtight watch` (`engine/src/reachability.mjs`)**: Classifies advisories as `imported-prod` (with `file:line` evidence), `imported-test-only`, `transitive-only`, `not-imported`, or `unknown`, without claiming call-graph exploitability proof or suppressing advisories. Added `--no-reachability` and `byReachability` summary counts.
+- **`airtight_watch` MCP tool (`engine/src/mcp.mjs`)**: Exposed `watch` over stdio MCP (15 tools total), and added optional `offline` flag to `airtight_detect`.
+- **GitHub Action `watch` support (`action.yml`)**: Added `command` (`detect`/`watch`), `offline`, `require-advisories`, `fail-on`, `exposure`, and `watch-state` inputs, writing watch markdown reports to `GITHUB_STEP_SUMMARY`, and bumped Node runtime to `24`.
+- **`watch` skill command and playbook (`skill/reference/watch.md`)**: Registered `watch` in `SKILL.src.md` and `command-metadata.json`.
+
 ## [0.13.1] - 2026-12-13
 
 ### Documentation

@@ -28,7 +28,7 @@ engine/src/          the detector. Plain ESM, no runtime dependencies.
   fix.mjs              deterministic surgical remediation engine
   guard.mjs            real-time agent tool call execution firewall
   shield.mjs           prompt poisoning and invisible unicode shield
-  mcp.mjs              native JSON-RPC 2.0 Model Context Protocol server (14 tools)
+  mcp.mjs              native JSON-RPC 2.0 Model Context Protocol server (15 tools)
   lsp.mjs              native Language Server Protocol (LSP 3.17) server
   findings.mjs         severity, confidence, derived priority, SLA
   redact.mjs           secret containment

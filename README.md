@@ -3,8 +3,8 @@
 Security guidance for AI coding agents. One skill, deterministic rule packs, and
 an edit hook that catches the mechanical failures at the edit site.
 
-> **Status:** v0.13.1, installable from npm across 18 harnesses. Engine with 254
-> rules, findings store, control register, 18 commands, edit hook, installer,
+> **Status:** v0.14.0, installable from npm across 18 harnesses. Engine with 254
+> rules, findings store, control register, 19 commands, edit hook, installer,
 > docs, and a demo. Benchmarked against 14 real repositories; see
 > [docs/benchmark.md](docs/benchmark.md) for what that
 > covers and what it does not.
@@ -110,7 +110,7 @@ hardcoded private keys, unverified JWTs, public RDS instances, and privileged co
 
 ## Commands
 
-`skill/` is the source of truth. 18 commands in three categories:
+`skill/` is the source of truth. 19 commands in three categories:
 
 | Command | Category | Does |
 |---|---|---|
@@ -317,7 +317,7 @@ export PATH="$(npm prefix -g)/bin:$PATH"
 Scan pull requests and push findings to GitHub Code Scanning via the composite action:
 
 ```yaml
-- uses: denaes/airtight@v0.13.1
+- uses: denaes/airtight@v0.14.0
   with:
     paths: '.'
     format: 'sarif'

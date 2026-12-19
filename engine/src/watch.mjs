@@ -18,6 +18,7 @@ import { enrichCves } from './enrich.mjs';
 import { extractComponents, componentsFromDependencies } from './components.mjs';
 import { deriveExposure } from './exposure.mjs';
 import { lookupEol, classifyLifecycle } from './eol.mjs';
+import { buildImportIndex, classifyReachability } from './reachability.mjs';
 import { maxVersion } from './version.mjs';
 import { SLA_DAYS } from './findings.mjs';
 
@@ -34,7 +35,7 @@ export const NOT_COVERED = [
   'CVEs in managed services (RDS/Aurora, OpenSearch, EKS): lifecycle only; the provider patches the service itself',
   'Terraform provider and module version pins, and GitHub Actions versions',
   'Helm chart contents, CDK and CloudFormation-generated infrastructure, and images whose name this tool does not map to an end-of-life product',
-  'Reachability: every advisory is reported as reachable "unknown"',
+  'Reachability: import-level presence only (imported-prod, imported-test-only, transitive-only, not-imported, or unknown); no call-graph analysis is performed',
   'Live exposure: exposure comes from infrastructure files in the repo (or --exposure, or .airtight/assets.json), at repo level, and is never checked against what is actually reachable now',
 ];
 
@@ -44,6 +45,10 @@ const ECO = new Map([
   ['npm', 'npm'], ['pypi', 'PyPI'], ['pip', 'PyPI'],
   ['cargo', 'crates.io'], ['crates.io', 'crates.io'], ['crates', 'crates.io'],
   ['go', 'Go'], ['golang', 'Go'],
+  ['composer', 'Packagist'], ['packagist', 'Packagist'],
+  ['gem', 'RubyGems'], ['rubygems', 'RubyGems'], ['ruby', 'RubyGems'],
+  ['maven', 'Maven'],
+  ['nuget', 'NuGet'],
 ]);
 
 /**
@@ -298,6 +303,14 @@ function hintsFor(item) {
     steps.push(`\`cargo update -p ${name} --precise ${to}\` (or raise the version in Cargo.toml).`);
   } else if (ecosystem === 'Go') {
     steps.push(`\`go get ${name}@${/^v/.test(to) ? to : `v${to}`}\` then \`go mod tidy\`.`);
+  } else if (ecosystem === 'Packagist') {
+    steps.push(`\`composer require ${item.scope === 'dev' ? '--dev ' : ''}${name}:${to}\` (or update the parent package).`);
+  } else if (ecosystem === 'RubyGems') {
+    steps.push(`\`bundle update ${name}\` (targeting >= ${to}).`);
+  } else if (ecosystem === 'Maven') {
+    steps.push(`Bump \`${name}\` to \`${to}\` in \`pom.xml\` / \`build.gradle\` and refresh the lockfile.`);
+  } else if (ecosystem === 'NuGet') {
+    steps.push(`\`dotnet add package ${name} --version ${to}\` (or update the parent package).`);
   } else {
     steps.push(`Upgrade ${name} to ${to}.`);
   }
@@ -350,6 +363,16 @@ export async function runWatch(opts = {}) {
       const inf = extractComponents(t.abs);
       inf.components.push(...componentsFromDependencies(t.deps, (f) => relative(t.abs, f).replace(/\\/g, '/')));
       infra.set(t.label, inf);
+    }
+  }
+
+  // Lightweight import-level reachability per target (never claims call-graph proof).
+  const reachabilityOn = opts.reachability !== false;
+  const importIndexes = new Map();
+  if (reachabilityOn) {
+    for (const t of targets) {
+      if (t.path === '(declared)') continue;
+      importIndexes.set(t.label, buildImportIndex(t.abs));
     }
   }
   const products = [...infra.values()].flatMap((i) => i.components.map((c) => c.product));
@@ -470,6 +493,17 @@ export async function runWatch(opts = {}) {
       if (worsened.length) status = 'worsened';
     }
 
+    const isLifecycle = adv.kind === 'lifecycle';
+    const reach = isLifecycle
+      ? { status: 'n/a', evidence: null, note: null }
+      : reachabilityOn
+        ? classifyReachability(importIndexes.get(target.label), {
+          ecosystem: adv.package.ecosystem,
+          name: adv.package.name,
+          direct: adv.direct ?? null,
+        })
+        : { status: 'unknown', evidence: null, note: 'import-level reachability skipped (--no-reachability)' };
+
     return {
       key, kind: adv.kind || 'advisory', product: adv.product || null, state: adv.state || null,
       target: target.label, advisory: adv.advisory, cve: adv.cve, aliases: adv.aliases || [],
@@ -478,7 +512,9 @@ export async function runWatch(opts = {}) {
       direct: adv.direct ?? null, scope: signals.scope,
       exposure: signals.exposure, epss: signals.epss, kev: signals.kev,
       kevDueDate: kevEntry?.dueDate || null, ransomware: Boolean(kevEntry?.ransomware),
-      reachable: adv.kind === 'lifecycle' ? 'n/a' : 'unknown', references: adv.references || [], published: adv.published || null,
+      reachable: reach.status, reachableEvidence: reach.evidence, reachableNote: reach.note,
+      reachabilityBasis: isLifecycle ? 'n/a' : (reachabilityOn ? 'import-scan' : 'disabled'),
+      references: adv.references || [], published: adv.published || null,
       detailsMissing: Boolean(adv.detailsMissing),
       score: scoreOf(adv.severity, { ...signals, epss: signals.epss ?? 0 }),
       dueDays: days, band: bandOf(days), reasons,
@@ -531,6 +567,8 @@ export async function runWatch(opts = {}) {
       state: first.state,
       direct: first.direct,
       scope: first.scope,
+      reachable: first.reachable,
+      reachableEvidence: first.reachableEvidence,
       lockfiles: [...new Set(list.flatMap((i) => i.lockfiles))].sort(),
       advisories: list.map((i) => i.advisory),
       fixesAll: unfixed.length === 0,
@@ -595,6 +633,12 @@ export async function runWatch(opts = {}) {
       components: componentCoverage,
       checkedAnything,
       enrichment: enrichment.status,
+      reachability: {
+        enabled: reachabilityOn,
+        basis: reachabilityOn ? 'import-scan' : 'disabled',
+        filesScanned: [...importIndexes.values()].reduce((n, idx) => n + idx.filesScanned, 0),
+        truncated: [...importIndexes.values()].some((idx) => idx.truncated),
+      },
       uncovered,
       notCovered: NOT_COVERED,
       warnings,
@@ -605,6 +649,7 @@ export async function runWatch(opts = {}) {
       packagesAffected: actions.length,
       bySeverity: countBy(items, (i) => i.severity),
       byBand: countBy(actions, (a) => a.band),
+      byReachability: countBy(items.filter((i) => i.kind === 'advisory'), (i) => i.reachable),
       kev: items.filter((i) => i.kev).length,
       overdue: items.filter((i) => i.overdue).length,
       noFix: items.filter((i) => i.kind === 'advisory' && !i.fixedIn).length,

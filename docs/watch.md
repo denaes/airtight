@@ -141,10 +141,14 @@ with no load balancer in it may still be served through one defined elsewhere);
 now. A target that becomes internet-facing between runs is reported as
 `worsened`. `--exposure unknown` switches derivation off.
 
-**Reachability is always `unknown`.** There is no call-graph analysis. An
-advisory in this list may not be exploitable in your code, and the report says
-so. Treat it as "known vulnerable and present", which is the right input for
-patching and the wrong one for incident response.
+**Reachability is import-level presence only.** No call-graph analysis is done.
+Each advisory is tagged as `imported-prod` (direct import in non-test source, with
+`file:line`), `imported-test-only`, `transitive-only` (not directly imported, but
+may still be invoked by a parent dependency), `not-imported` (direct dep with no
+static import match), or `unknown` (no source scanned, cap hit, or positive-only
+ecosystem mapping for Packagist/Maven/NuGet). Never treat `not-imported` or
+`transitive-only` as proof that an advisory is not exploitable. Pass
+`--no-reachability` to skip the import scan.
 
 ## Scheduling it
 
@@ -216,10 +220,16 @@ only produces a report, use `--fail-on none`. For one that pages someone, use
 
 - **Not covered at all:** CVEs in container base images, OS packages and
   managed services (lifecycle only, see above); Terraform provider and module
-  version pins; GitHub Actions versions; Ruby, PHP, Java, .NET and Python
-  lockfiles other than `poetry.lock` and `requirements*.txt`. Unreadable
+  version pins; GitHub Actions versions; binary `bun.lockb`, Elixir `mix.lock`,
+  Dart `pubspec.lock`, Swift `Podfile.lock` / `Package.resolved`. Unreadable
   manifests that are present are listed in the report so they are not mistaken
   for clean.
+- **Now supported lockfiles:** npm (`package-lock.json`, `yarn.lock`,
+  `pnpm-lock.yaml`, `bun.lock`), Python (`requirements*.txt`, `poetry.lock`,
+  `uv.lock`, `Pipfile.lock`), Rust (`Cargo.lock`), Go (`go.sum`), PHP
+  (`composer.lock`), Ruby (`Gemfile.lock`), Java/Kotlin (`pom.xml`,
+  `build.gradle`, `build.gradle.kts`, `gradle.lockfile`), and .NET
+  (`packages.lock.json`).
 - A `package.json` with no lockfile is flagged: nothing is pinned, so nothing
   can be checked.
 - If the advisory service is unreachable the report says INCOMPLETE, lists the
