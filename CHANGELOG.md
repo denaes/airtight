@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-19
+
+### Fixed
+- **Pure OIDC Trusted Publishing (`release.yml`)**: removed the unused `NPM_TOKEN` env var and made GitHub Release creation/upload idempotent (`--clobber`) for re-runs.
+
 ## [0.16.2] - 2026-12-19
 
 ### Fixed
