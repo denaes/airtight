@@ -11,6 +11,7 @@ import { compileAll, immediateTier } from './rules.mjs';
 import { scanFiles } from './scan.mjs';
 import { loadConfig, buildFilter } from './config.mjs';
 import { matchesAny } from './glob.mjs';
+import { evaluateGuard } from './guard.mjs';
 
 export const ENVELOPE = '[airtight@1]';
 const CACHE_PATH = '.airtight/hook.cache.json';
@@ -49,6 +50,64 @@ export function resolveHarness(input, env) {
 export function isStopEvent(input) {
   const name = input.hook_event_name ?? input.hookEventName ?? input.event ?? '';
   return /stop/i.test(String(name));
+}
+
+export function isPreToolEvent(input) {
+  const name = input.hook_event_name ?? input.hookEventName ?? input.event ?? '';
+  return /pre[_-]?tool[_-]?use/i.test(String(name));
+}
+
+function guardInputFromHook(input) {
+  const rawTool = String(input.tool_name ?? input.toolName ?? '').toLowerCase();
+  const ti = input.tool_input ?? input.toolInput ?? input.toolArgs ?? {};
+  if (/bash|shell|exec|command|terminal/.test(rawTool)) {
+    return { tool: 'bash', command: String(ti.command ?? ti.cmd ?? '') };
+  }
+  if (/write|edit|patch|file/.test(rawTool)) {
+    return {
+      tool: 'write',
+      path: String(ti.file_path ?? ti.path ?? ti.filePath ?? ''),
+      content: String(ti.content ?? ti.new_string ?? ''),
+    };
+  }
+  if (/fetch|http|web/.test(rawTool)) {
+    return { tool: 'fetch', url: String(ti.url ?? '') };
+  }
+  if (/sql|query|db/.test(rawTool)) {
+    return { tool: 'sql', query: String(ti.query ?? ti.sql ?? '') };
+  }
+  return null;
+}
+
+function handlePreTool(input, harness, io) {
+  const gi = guardInputFromHook(input);
+  if (!gi) return 0;
+  const evaluation = evaluateGuard(gi);
+  if (evaluation.verdict === 'allow') return 0;
+
+  const msg = `${ENVELOPE} PreToolUse ${evaluation.verdict.toUpperCase()} [${evaluation.rule}]`
+    + `${evaluation.cwe ? ` · ${evaluation.cwe}` : ''}: ${evaluation.reason}`
+    + (evaluation.suggestion ? ` Suggestion: ${evaluation.suggestion}` : '');
+
+  if (evaluation.verdict === 'block') {
+    if (harness === 'claude') {
+      io.out(JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason: msg,
+        },
+      }));
+    } else if (harness === 'cursor' || harness === 'codex') {
+      io.out(JSON.stringify({ decision: 'block', reason: msg }));
+    }
+    io.err(msg);
+    return 2;
+  }
+
+  // warn
+  io.out(payload(msg, 'PreToolUse', harness));
+  return 0;
 }
 
 /**
@@ -213,6 +272,9 @@ export function runHook(io, env, stdinText) {
   if (config.hook?.enabled === false) return 0;
 
   const harness = resolveHarness(input, env);
+  if (isPreToolEvent(input)) {
+    return handlePreTool(input, harness, io);
+  }
   const stop = isStopEvent(input);
   const eventName = stop ? 'Stop' : 'PostToolUse';
 

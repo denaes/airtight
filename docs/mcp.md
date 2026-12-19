@@ -120,6 +120,7 @@ Add to `~/.config/zed/settings.json`:
 | `airtight_shield` | Detect indirect prompt injection and hidden zero-width unicode smuggling | `paths`, `content`, `sanitize` |
 | `airtight_dashboard` | Compile posture telemetry, attack surface metrics, and guardrail status | `paths` |
 | `airtight_watch` | Ranked CVE and lifecycle watch with import-level reachability, delta tracking, and coverage | `paths`, `components`, `sboms`, `exposure`, `offline`, `noComponents`, `noReachability`, `noState`, `format` |
+| `airtight_vet` | Pre-install security vetting for MCP servers/skills/plugins and shadow-AI config inventory | `path`, `inventory`, `includeHome`, `format` |
 
 ---
 

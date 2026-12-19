@@ -30,10 +30,11 @@ import { scanDiff } from './diff.mjs';
 import { buildSecurityGuide, renderGuideText, renderGuideCompact } from './guide.mjs';
 import { runWatch, DEFAULT_STATE_PATH } from './watch.mjs';
 import { renderWatchMarkdown, renderWatchJson, renderWatchText } from './watch-render.mjs';
+import { vetTarget, inventoryShadowAi, renderVetText, renderVetCompact, renderInventoryText } from './vet.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SERVER_NAME = 'airtight';
-export const SERVER_VERSION = '0.15.0';
+export const SERVER_VERSION = '0.16.0';
 export const PROTOCOL_VERSION = '2024-11-05';
 
 function loadRulesBundle(env = process.env) {
@@ -423,6 +424,32 @@ export const TOOLS = [
       },
     },
   },
+  {
+    name: 'airtight_vet',
+    description: 'Pre-install security vetting for MCP servers, agent skills, plugins, and shadow-AI configuration inventory. Strictly static and read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Directory or config file to vet (default: ".")',
+        },
+        inventory: {
+          type: 'boolean',
+          description: 'If true, inventory shadow-AI, MCP, and agent configs across the workspace',
+        },
+        includeHome: {
+          type: 'boolean',
+          description: 'With inventory: also inspect standard user-level agent config paths',
+        },
+        format: {
+          type: 'string',
+          enum: ['json', 'text', 'compact'],
+          description: 'Output format (default: "json")',
+        },
+      },
+    },
+  },
 ];
 
 export async function handleToolCall(name, args = {}, { root = process.cwd(), env = process.env } = {}) {
@@ -780,6 +807,21 @@ export async function handleToolCall(name, args = {}, { root = process.cwd(), en
       return {
         content: [{ type: 'text', text }],
       };
+    }
+
+    case 'airtight_vet': {
+      const format = args.format || 'json';
+      if (args.inventory) {
+        const inv = inventoryShadowAi({ root, includeHome: Boolean(args.includeHome) });
+        const text = format === 'text' ? renderInventoryText(inv) : JSON.stringify(inv, null, 2);
+        return { content: [{ type: 'text', text }] };
+      }
+      const rules = loadRulesBundle(env);
+      const report = vetTarget(args.path || '.', { root, rules });
+      const text = format === 'compact' ? renderVetCompact(report)
+        : format === 'text' ? renderVetText(report)
+          : JSON.stringify(report, null, 2);
+      return { content: [{ type: 'text', text }] };
     }
 
     default:

@@ -63,6 +63,10 @@
     "description": "Scan workspace files, documentation, and agent context for indirect prompt injection, hidden zero-width unicode smuggling, and instruction override attempts. Use when ingesting untrusted markdown or documentation, evaluating third-party pull requests, or protecting agent memory against prompt poisoning.",
     "argumentHint": "[paths]"
   },
+  "vet": {
+    "description": "Statically vet MCP servers, agent skills, and plugins before installing or enabling them, and inventory shadow-AI configs across a workspace or user home directory. Use when evaluating a third-party MCP server or skill, checking for unpinned npx/uvx tool configs, or discovering shadow-AI exposure.",
+    "argumentHint": "[path]"
+  },
   "dashboard": {
     "description": "Render interactive terminal dashboard visualizing compliance posture (SOC 2, ISO 27001), attack surface ingress exposure, and agent guardrail telemetry. Use when the user asks for a visual security overview, wants a terminal dashboard or UI, or needs to check overall posture metrics.",
     "argumentHint": "[paths]"

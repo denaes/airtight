@@ -29,6 +29,13 @@ const MANIFEST = {
   }],
 };
 
+const PRETOOL_MANIFEST = {
+  PreToolUse: [{
+    matcher: 'Bash|Write|Edit|MultiEdit|WebFetch',
+    hooks: [{ type: 'command', command: guarded('hook'), timeout: 3, statusMessage: 'Guarding tool call' }],
+  }],
+};
+
 function readJson(path, fallback) {
   try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return fallback; }
 }
@@ -68,12 +75,14 @@ export function uninstall(root) {
 
 export function status(root) {
   const settings = readJson(join(root, SETTINGS), {});
-  const events = Object.keys(MANIFEST).filter((e) => (settings.hooks?.[e] ?? []).some(isOurs));
+  const events = [...Object.keys(MANIFEST), ...Object.keys(PRETOOL_MANIFEST)]
+    .filter((e) => (settings.hooks?.[e] ?? []).some(isOurs));
   const config = loadConfig(root);
   const d = config.detector ?? {};
   return {
     installed: events.length > 0,
     events,
+    preToolInstalled: (settings.hooks?.PreToolUse ?? []).some(isOurs),
     enabled: config.hook?.enabled !== false,
     limits: config.hook?.limits ?? {},
     suppressions: {
@@ -82,6 +91,29 @@ export function status(root) {
       ignoreValues: (d.ignoreValues ?? []).length,
     },
   };
+}
+
+export function installPreTool(root) {
+  const path = join(root, SETTINGS);
+  const settings = readJson(path, {});
+  settings.hooks ??= {};
+  for (const [event, entries] of Object.entries(PRETOOL_MANIFEST)) {
+    settings.hooks[event] = [...(settings.hooks[event] ?? []).filter((e) => !isOurs(e)), ...entries];
+  }
+  writeJson(path, settings);
+  return path;
+}
+
+export function uninstallPreTool(root) {
+  const path = join(root, SETTINGS);
+  if (!existsSync(path)) return null;
+  const settings = readJson(path, {});
+  if (!settings.hooks) return null;
+  const kept = (settings.hooks.PreToolUse ?? []).filter((e) => !isOurs(e));
+  if (kept.length) settings.hooks.PreToolUse = kept;
+  else delete settings.hooks.PreToolUse;
+  writeJson(path, settings);
+  return path;
 }
 
 function mutateConfig(root, fn) {

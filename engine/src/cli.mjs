@@ -39,9 +39,10 @@ import { buildSecurityGuide, renderGuideText, renderGuideCompact } from './guide
 import { verifyReportCitations } from './verify-report.mjs';
 import { runWatch, shouldFail, FAIL_ON, DEFAULT_STATE_PATH } from './watch.mjs';
 import { renderWatchMarkdown, renderWatchJson, renderWatchText } from './watch-render.mjs';
+import { vetTarget, inventoryShadowAi, renderVetText, renderVetCompact, renderInventoryText } from './vet.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERSION = '0.15.0';
+export const VERSION = '0.16.0';
 
 const USAGE = `airtight ${VERSION} — deterministic security rule engine
 
@@ -59,6 +60,7 @@ const USAGE = `airtight ${VERSION} — deterministic security rule engine
   airtight controls <sub>           verify | coverage | export
   airtight guard <tool> [args...]   evaluate agent tool call safety in real time
   airtight shield [paths...]        scan context & documentation for prompt poisoning
+  airtight vet [path]               vet MCP servers, skills, and plugins before install
   airtight dashboard                render interactive posture & attack surface dashboard
   airtight lsp                      start Language Server Protocol (LSP 3.17) stdio server
   airtight context                  project truth and session directives
@@ -98,6 +100,8 @@ Options
   --no-components        (watch) skip the runtime/image/Terraform end-of-life checks
   --no-reachability      (watch) skip static import-level reachability tagging
   --no-pins              (watch) skip Terraform provider/module and GitHub Actions pin checks
+  --inventory            (vet) inventory shadow-AI, MCP, and agent configs
+  --home                 (vet --inventory) also inspect standard user-level agent config paths
   --fail-on <policy>     (watch) none|any|new|overdue|kev|critical|high|medium|low
   --out <file>           (watch) write the report to a file
   --max-age <hours>      (watch) reuse cached advisory data younger than this (default 6)
@@ -210,6 +214,8 @@ function parseArgs(argv) {
     else if (a === '--no-components') opts.flags['no-components'] = true;
     else if (a === '--no-reachability') opts.flags['no-reachability'] = true;
     else if (a === '--no-pins') opts.flags['no-pins'] = true;
+    else if (a === '--inventory') opts.flags.inventory = true;
+    else if (a === '--home') opts.flags.home = true;
     else if (a === '--component') (opts.components ??= []).push(argv[++i]);
     else if (a === '--sbom') (opts.sboms ??= []).push(argv[++i]);
     else if (a === '--require-advisories') opts.flags['require-advisories'] = true;
@@ -675,9 +681,27 @@ function cmdHooks(argv, io, env) {
       const s = hooks.status(root);
       if (opts.json) { io.out(JSON.stringify(s, null, 2)); return 0; }
       io.out(`installed: ${s.installed}${s.events.length ? ` (${s.events.join(', ')})` : ''}`);
+      io.out(`pretool:   ${s.preToolInstalled ? 'installed' : 'not installed'}`);
       io.out(`enabled:   ${s.enabled}`);
       io.out(`limits:    ${JSON.stringify(s.limits)}`);
       io.out(`waivers:   ${s.suppressions.ignoreValues} value, ${s.suppressions.ignoreFiles.length} file, ${s.suppressions.ignoreRules.length} rule`);
+      return 0;
+    }
+
+    case 'pretool': {
+      const mode = rest[0] || 'status';
+      if (mode === 'on') {
+        io.out(`airtight: PreToolUse guard installed in ${hooks.installPreTool(root)}`);
+        io.out('  Blocks destructive shell commands, credential exfiltration, VCS/SSH tampering, and metadata SSRF before execution.');
+        return 0;
+      }
+      if (mode === 'off' || mode === 'uninstall') {
+        const path = hooks.uninstallPreTool(root);
+        io.out(path ? `airtight: PreToolUse guard removed from ${path}` : 'airtight: no hook manifest found');
+        return 0;
+      }
+      const s = hooks.status(root);
+      io.out(`pretool: ${s.preToolInstalled ? 'installed' : 'not installed'}`);
       return 0;
     }
 
@@ -700,9 +724,27 @@ function cmdHooks(argv, io, env) {
       return 0;
 
     default:
-      io.err('usage: airtight hooks <on|off|uninstall|status|ignore-value|ignore-file|ignore-rule>');
+      io.err('usage: airtight hooks <on|off|uninstall|status|pretool <on|off|status>|ignore-value|ignore-file|ignore-rule>');
       return 1;
   }
+}
+
+function cmdVet(argv, io, env) {
+  const opts = parseArgs(argv);
+  const root = process.cwd();
+  if (opts.flags.inventory) {
+    const inv = inventoryShadowAi({ root, includeHome: Boolean(opts.flags.home) });
+    if (opts.json) io.out(JSON.stringify(inv, null, 2));
+    else io.out(renderInventoryText(inv));
+    return inv.summary.highRiskAssets > 0 ? 2 : 0;
+  }
+  const target = opts.paths[0] || '.';
+  const rules = loadRules(env);
+  const report = vetTarget(target, { root, rules });
+  if (opts.json) io.out(JSON.stringify(report, null, 2));
+  else if (opts.compact) io.out(renderVetCompact(report));
+  else io.out(renderVetText(report));
+  return report.verdict === 'PASS' ? 0 : 2;
 }
 
 // ----------------------------------------------------------------- controls
@@ -1037,6 +1079,7 @@ export function run(argv, io = defaultIo(), env = process.env) {
       case 'lsp': return runLspServer(io, env);
       case 'guard': return cmdGuard(rest, io, env);
       case 'shield': return cmdShield(rest, io, env);
+      case 'vet': return cmdVet(rest, io, env);
       case 'dashboard':
       case 'ui': return cmdDashboard(rest, io, env);
       case 'findings': return guarded(cmdFindings(rest, io, env), io);

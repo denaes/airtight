@@ -109,3 +109,22 @@ test('the broader rungs carry an escalation notice', () => {
     assert.match(hooks.ESCALATION_NOTICE, /rules that do not exist yet/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('installPreTool and uninstallPreTool manage PreToolUse independently', () => {
+  const dir = project();
+  try {
+    hooks.install(dir);
+    assert.equal(hooks.status(dir).preToolInstalled, false);
+
+    hooks.installPreTool(dir);
+    const s1 = hooks.status(dir);
+    assert.equal(s1.preToolInstalled, true);
+    assert.ok(s1.events.includes('PreToolUse'));
+    assert.equal(settings(dir).hooks.PreToolUse[0].matcher, 'Bash|Write|Edit|MultiEdit|WebFetch');
+
+    hooks.uninstallPreTool(dir);
+    const s2 = hooks.status(dir);
+    assert.equal(s2.preToolInstalled, false);
+    assert.equal(s2.installed, true, 'PostToolUse and Stop must remain installed');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

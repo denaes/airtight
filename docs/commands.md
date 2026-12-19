@@ -2,7 +2,7 @@
 
 # Commands
 
-19 commands in three categories. Each has a playbook the model loads on demand; the playbooks are the actual behaviour, and they live in [`skill/reference/`](../skill/reference/).
+20 commands in three categories. Each has a playbook the model loads on demand; the playbooks are the actual behaviour, and they live in [`skill/reference/`](../skill/reference/).
 
 ## Establish
 
@@ -135,6 +135,14 @@ Scan context and docs for prompt poisoning and hidden unicode
 *When to use:* Use when ingesting untrusted markdown or documentation, evaluating third-party pull requests, or protecting agent memory against prompt poisoning.
 
 [Playbook](../skill/reference/shield.md)
+
+### `/airtight vet [path]`
+
+Vet MCP servers, skills, and plugins before install; inventory shadow-AI configs
+
+*When to use:* Use when evaluating a third-party MCP server or skill, checking for unpinned npx/uvx tool configs, or discovering shadow-AI exposure.
+
+[Playbook](../skill/reference/vet.md)
 
 ### `/airtight dashboard [paths]`
 

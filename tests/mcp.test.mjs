@@ -105,7 +105,7 @@ test('MCP server lists all Airtight tools with inputSchema', async () => {
 
     assert.strictEqual(client.responses.length, 1);
     const { tools } = client.responses[0].result;
-    assert.strictEqual(tools.length, 15);
+    assert.strictEqual(tools.length, 16);
 
     const names = tools.map((t) => t.name);
     assert.ok(names.includes('airtight_detect'));
@@ -123,6 +123,7 @@ test('MCP server lists all Airtight tools with inputSchema', async () => {
     assert.ok(names.includes('airtight_shield'));
     assert.ok(names.includes('airtight_dashboard'));
     assert.ok(names.includes('airtight_watch'));
+    assert.ok(names.includes('airtight_vet'));
 
     for (const tool of tools) {
       assert.ok(tool.description);

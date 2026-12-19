@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-19
+
+### Added
+- **Pre-install MCP/skill/plugin vetting (`airtight vet` / `airtight_vet` / `skill/reference/vet.md`)**: strictly static, read-only scanner (`engine/src/vet.mjs`) checking MCP configs and tool schemas (raw shell binaries, root filesystem args, unpinned `npx -y`/`uvx --yes`/`bunx -y`, plaintext HTTP endpoints, redacted plaintext env secrets, risky tool names, prompt injection inside descriptions), `package.json` lifecycle scripts and floating dependencies, `shield` prompt-poisoning checks, and `ai`/`dep`/`secret`/`ci` rule packs. Emits `PASS`/`REVIEW`/`BLOCK` verdicts and `0-100` risk scores in `text`, `json`, and `compact` formats.
+- **Shadow-AI config inventory (`airtight vet --inventory [--home]`)**: discovers workspace (and optional user-level) MCP configs, skills, instruction files, harness settings, and IDE extensions with per-asset risk grades and redacted secret counts.
+- **Real `PreToolUse` guardrail hook (`engine/src/hook.mjs`, `engine/src/hooks-admin.mjs`, `airtight hooks pretool <on|off|status>`)**: enforces `evaluateGuard()` outside the model prompt before `Bash`, `Write`, `Edit`, `MultiEdit`, and `WebFetch` tool calls, denying destructive shell commands, credential exfiltration, VCS/SSH tampering, and cloud-metadata SSRF while remaining opt-in and fail-open.
+- **OIDC Trusted Publishing & SLSA provenance release workflow (`.github/workflows/release.yml`)**: on `v*.*.*` tags, verifies audit/tests/self-scan, generates SHA-256 checksums, attaches SLSA provenance via `actions/attest-build-provenance`, publishes to npm via OIDC (`npm publish --provenance`) with zero long-lived tokens, and creates the GitHub Release.
+- **MCP & skill surface**: added 16th MCP tool (`airtight_vet`) and 20th skill command (`vet`).
+
 ## [0.15.0] - 2026-12-19
 
 ### Added
