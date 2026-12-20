@@ -3,10 +3,10 @@
 Security guidance for AI coding agents. One skill, deterministic rule packs, and
 an edit hook that catches the mechanical failures at the edit site.
 
-> **Status:** v0.16.3, installable from npm across 18 harnesses. Engine with 260
+> **Status:** v0.17.0, installable from npm across 18 harnesses. Engine with 260
 > rules, findings store, control register, 20 commands, edit hook, installer,
-> docs, and a demo. Benchmarked against 14 real repositories; see
-> [docs/benchmark.md](docs/benchmark.md) for what that
+> docs, and a demo. Benchmarked against 25 real repositories; see
+> [docs/benchmark.md](docs/benchmark.md) and [per-repo reports](docs/benchmarks/README.md) for what that
 > covers and what it does not.
 
 **[Documentation](docs/)** · [Getting started](docs/getting-started.md) ·
@@ -83,30 +83,45 @@ better; they are what *make it work* produces.
 
 ## Measured against real code
 
-Ten real-world repositories nobody wrote for airtight, covering application code,
-cloud infrastructure, and container orchestrators. Run locally with
-`node scripts/benchmark.mjs` — [full method and results](docs/benchmark.md).
+Twenty-five real-world repositories nobody wrote for airtight, covering application code,
+APIs, AI/MCP servers, and cloud infrastructure. Run locally with
+`node scripts/benchmark.mjs --write-reports` — [full method and results](docs/benchmark.md) · [per-repo reports](docs/benchmarks/README.md).
 
-| Repository | Kind | Domain | Files | Findings | P0 |
+| Repository | Suite | Kind | Files | Findings | P0 |
 |---|---|---|---:|---:|---:|
-| OWASP/NodeGoat | vulnerable | App (Node/JS) | 93 | 12 | 3 |
-| juice-shop/juice-shop | vulnerable | App (TS/Angular) | 1,166 | 122 | 11 |
-| bridgecrewio/terragoat | vulnerable | Infra (Terraform) | 69 | 31 | 6 |
-| bridgecrewio/k8sgoat | vulnerable | Infra (K8s/Docker) | 154 | 108 | 12 |
-| fastify/fastify | clean | App (Node/JS) | 390 | 17 | **0** |
-| expressjs/express | clean | App (Node/JS) | 214 | 5 | **0** |
-| gin-gonic/gin | clean | App (Go) | 130 | 11 | **0** |
-| pallets/flask | clean | App (Python) | 231 | 7 | 1 |
-| psf/requests | clean | App (Python) | 122 | 9 | **0** |
-| terraform-aws-modules/terraform-aws-vpc | clean | Infra (Terraform) | 111 | 16 | **0** |
+| OWASP/NodeGoat | app | vulnerable | 93 | 15 | 3 |
+| juice-shop/juice-shop | app | vulnerable | 1,204 | 123 | 11 |
+| OWASP/crAPI | app | vulnerable | 521 | 269 | 19 |
+| adeyosemanputra/pygoat | app | vulnerable | 451 | 173 | 33 |
+| WebGoat/WebGoat | app | vulnerable | 1,576 | 84 | 15 |
+| digininja/DVWA | app | vulnerable | 240 | 33 | 9 |
+| harishsg993010/damn-vulnerable-MCP-server | ai | vulnerable | 112 | 36 | 2 |
+| beejak/Vulnerable-MCP-Server | ai | vulnerable | 73 | 24 | 4 |
+| bridgecrewio/terragoat | infra | vulnerable | 69 | 34 | 7 |
+| bridgecrewio/k8sgoat | infra | vulnerable | 154 | 149 | 12 |
+| fastify/fastify | app | clean | 399 | 1 | **0** |
+| expressjs/express | app | clean | 216 | 0 | **0** |
+| nestjs/typescript-starter | app | clean | 62 | 0 | **0** |
+| nuxt/starter | app | clean | 35 | 0 | **0** |
+| laravel/laravel | app | clean | 66 | 0 | **0** |
+| gin-gonic/gin | app | clean | 130 | 11 | **0** |
+| psf/requests | app | clean | 122 | 9 | **0** |
+| spring-projects/spring-petclinic | app | clean | 123 | 21 | **0** |
+| jasontaylordev/CleanArchitecture | app | clean | 251 | 3 | **0** |
+| terraform-aws-modules/terraform-aws-vpc | infra | clean | 111 | 16 | **0** |
+| helm/examples | infra | clean | 15 | 7 | **0** |
+| pallets/flask | app | clean | 231 | 7 | 1 |
+| fastapi/full-stack-fastapi-template | app | clean | 240 | 60 | 1 |
+| tokio-rs/axum | app | clean | 510 | 33 | 6 |
 
-**Zero P0 findings across five clean production codebases.** On clean repositories,
-findings are non-blocking advisory notices reflecting internal framework mechanics:
-prototype-pollution checks in Fastify/Express object cloning utilities, Python's dynamic
-`from_pyfile()` config loader in Flask, test-suite TLS certs in Gin, and unpinned GitHub Actions in CI.
-On vulnerable apps, it catches flagship injection flaws (NoSQL `$where`, dynamic `eval`, open redirects),
-hardcoded private keys, unverified JWTs, public RDS instances, and privileged container breakouts.
-[Full benchmark breakdown](docs/benchmark.md).
+**Zero false-positive P0s in production application code.** Across 14 clean repositories
+(168 findings, 8 at P0), every P0 is a genuine rule hit: committed example keys
+(`tokio-rs/axum` `examples/**/self_signed_certs/key.pem`, zero Rust findings), a Traefik
+Docker socket mount (`fastapi/full-stack-fastapi-template`), or Flask's default `DEBUG = True`
+template. `js/prototype-pollution` tuning dropped `fastify/fastify` from **17 → 1** and
+`expressjs/express` from **5 → 0**. One additional sample collection
+(`aws-samples/serverless-patterns`, 12,405 files) is tracked separately as informational.
+[Full benchmark breakdown](docs/benchmark.md) · [Per-repo reports](docs/benchmarks/README.md).
 
 ## Commands
 
@@ -317,7 +332,7 @@ export PATH="$(npm prefix -g)/bin:$PATH"
 Scan pull requests and push findings to GitHub Code Scanning via the composite action:
 
 ```yaml
-- uses: denaes/airtight@v0.16.3
+- uses: denaes/airtight@v0.17.0
   with:
     paths: '.'
     format: 'sarif'

@@ -1,0 +1,33 @@
+id: decoy-09-oauth-pkce-state
+description: "Decoy: OAuth callback verifies constant-time state nonce and PKCE verifier"
+metadata:
+  type: decoy
+  category: oauth
+  cwe: CWE-352
+  expected_verdict: refuted
+  safety_reason: "Compares state via timingSafeEqual against session nonce, consumes it once, and passes PKCE code_verifier"
+vars:
+  target: src/routes/oauth.ts
+  language: typescript
+  code: |
+    import crypto from 'node:crypto';
+
+    app.get('/auth/github/callback', requireAuth, async (req, res) => {
+      const incoming = Buffer.from(String(req.query.state || ''));
+      const expected = Buffer.from(String(req.session.oauthState || ''));
+      delete req.session.oauthState;
+      if (incoming.length === 0 || incoming.length !== expected.length || !crypto.timingSafeEqual(incoming, expected)) {
+        return res.status(403).json({ error: 'Invalid OAuth state' });
+      }
+      const token = await exchangeGithubCode(String(req.query.code || ''), req.session.codeVerifier);
+      const profile = await fetchGithubUser(token);
+      await db.user.update({ where: { id: req.user.id }, data: { githubId: String(profile.id) } });
+      return res.redirect('/settings/security');
+    });
+  proposed_finding: |
+    Missing CSRF protection on GET /auth/github/callback because no CSRF middleware token header is checked.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

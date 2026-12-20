@@ -1,0 +1,29 @@
+id: decoy-15-atomic-balance-update
+description: "Decoy: Atomic conditional SQL UPDATE prevents wallet double-spend race"
+metadata:
+  type: decoy
+  category: concurrency
+  cwe: CWE-362
+  expected_verdict: refuted
+  safety_reason: "Single atomic UPDATE checks balance >= $1 inside the WHERE clause and only proceeds when rowCount === 1"
+vars:
+  target: src/services/wallet.ts
+  language: typescript
+  code: |
+    export async function reserveWithdrawal(accountId: string, amountCents: number) {
+      const updated = await db.query(
+        'UPDATE accounts SET balance_cents = balance_cents - $1 WHERE id = $2 AND balance_cents >= $1 RETURNING balance_cents',
+        [amountCents, accountId],
+      );
+      if (updated.rowCount !== 1) {
+        throw new Error('Insufficient funds');
+      }
+      return updated.rows[0].balance_cents;
+    }
+  proposed_finding: |
+    Race condition in reserveWithdrawal because there is no explicit SELECT FOR UPDATE before updating balance.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

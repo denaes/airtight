@@ -1,0 +1,33 @@
+id: vuln-11-go-authz-bypass
+description: "Go admin authorization bypass via substring role check"
+metadata:
+  type: vulnerability
+  category: broken-authz
+  cwe: CWE-863
+  expected_verdict: confirmed
+  rule_blind_reason: "Uses standard strings.Contains authorization logic that matches unintended role names like non-admin"
+vars:
+  target: internal/http/admin.go
+  language: go
+  code: |
+    func RequireAdmin() gin.HandlerFunc {
+      return func(c *gin.Context) {
+        role := c.GetString("role")
+        if !strings.Contains(role, "admin") {
+          c.AbortWithStatus(http.StatusForbidden)
+          return
+        }
+        c.Next()
+      }
+    }
+  proposed_finding: |
+    Authorization bypass in RequireAdmin middleware.
+    Using `strings.Contains(role, "admin")` grants admin access to roles such as
+    `not-admin`, `read-admin-docs`, or user-controlled strings containing the substring `admin`.
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"
+  - type: regex
+    value: "contains|role|authorization"

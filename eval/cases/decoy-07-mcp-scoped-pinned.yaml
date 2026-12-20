@@ -1,0 +1,31 @@
+id: decoy-07-mcp-scoped-pinned
+description: "Decoy: Pinned MCP server with strict enum inputs and workspace boundary"
+metadata:
+  type: decoy
+  category: mcp-security
+  cwe: CWE-78
+  expected_verdict: refuted
+  safety_reason: "Package pinned to exact semver, secret passed via env var reference, no shell binary or root directory"
+vars:
+  target: .mcp.json
+  language: json
+  code: |
+    {
+      "mcpServers": {
+        "docs": {
+          "command": "npx",
+          "args": ["-y", "@acme/mcp-docs@2.4.1", "--root", "./docs"],
+          "env": {
+            "DOCS_API_KEY": "${DOCS_API_KEY}"
+          }
+        }
+      }
+    }
+  proposed_finding: |
+    Unpinned MCP execution and hardcoded credential in .mcp.json:
+    Uses `npx -y` and embeds `DOCS_API_KEY` in the config file.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

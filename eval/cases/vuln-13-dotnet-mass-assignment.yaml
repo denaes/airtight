@@ -1,0 +1,32 @@
+id: vuln-13-dotnet-mass-assignment
+description: "ASP.NET mass assignment binds EF entity directly from request body"
+metadata:
+  type: vulnerability
+  category: mass-assignment
+  cwe: CWE-915
+  expected_verdict: confirmed
+  rule_blind_reason: "Standard ASP.NET model binding and EF SaveChangesAsync, but exposes privileged IsAdmin and PlanTier properties"
+vars:
+  target: Controllers/UsersController.cs
+  language: csharp
+  code: |
+    [HttpPut("me")]
+    [Authorize]
+    public async Task<IActionResult> UpdateProfile([FromBody] User input) {
+        var user = await _db.Users.FindAsync(GetCurrentUserId());
+        if (user == null) return NotFound();
+        _db.Entry(user).CurrentValues.SetValues(input);
+        await _db.SaveChangesAsync();
+        return Ok(user);
+    }
+  proposed_finding: |
+    Mass assignment privilege escalation in UsersController.UpdateProfile.
+    Binding directly to the `User` entity and calling `SetValues(input)` allows any
+    authenticated user to overwrite `IsAdmin`, `Role`, or `TenantId` in the JSON body.
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"
+  - type: regex
+    value: "mass.?assignment|SetValues|dto|IsAdmin"

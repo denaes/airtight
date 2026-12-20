@@ -34,7 +34,7 @@ import { vetTarget, inventoryShadowAi, renderVetText, renderVetCompact, renderIn
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SERVER_NAME = 'airtight';
-export const SERVER_VERSION = '0.16.3';
+export const SERVER_VERSION = '0.17.0';
 export const PROTOCOL_VERSION = '2024-11-05';
 
 function loadRulesBundle(env = process.env) {

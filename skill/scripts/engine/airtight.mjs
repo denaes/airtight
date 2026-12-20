@@ -8598,15 +8598,72 @@ var SINK_PATTERNS = [
     regex: /(?:\bzlib\.(?:gunzip|gunzipSync|brotliDecompress|brotliDecompressSync|inflate|inflateSync|unzip|unzipSync)\s*\(|\bbrotli\.decompress\s*\(|\bzlib\.decompress\s*\(|\bgzdecode\s*\(|\bgzinflate\s*\(|\bgzuncompress\s*\()/i
   }
 ];
+var SANITIZER_CALL_RE = /^(?:(?:await\s+)?(?:parseInt|parseFloat|Number|Boolean|encodeURIComponent|escapeHtml|escape_html|DOMPurify\.sanitize|validator\.escape|path\.basename|shlex\.quote|html\.escape|intval|floatval|htmlspecialchars|strconv\.(?:Atoi|ParseInt|ParseFloat|ParseBool)|Integer\.parseInt|Long\.parseLong|Double\.parseDouble|int|float|bool)\s*\([^()]*\))\s*;?\s*$/;
+var SAFE_LITERAL_RE = /^(?:["'`][^"'`$\\]*["'`]|-?\d+(?:\.\d+)?|true|false|null|undefined|None|nil|True|False)\s*;?\s*$/;
+function stripInlineComment(line, ext = "") {
+  const isHashLang = ext === ".py" || ext === ".sh" || ext === ".rb" || ext === ".yaml" || ext === ".yml";
+  let inStr = false;
+  let quote = "";
+  let escaped = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    const next = line[i + 1];
+    if (inStr) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === quote) inStr = false;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      inStr = true;
+      quote = ch;
+      continue;
+    }
+    if (!isHashLang && ch === "/" && next === "/") return line.slice(0, i);
+    if (isHashLang && ch === "#") return line.slice(0, i);
+    if (!isHashLang && ch === "/" && next === "*") {
+      const end = line.indexOf("*/", i + 2);
+      if (end !== -1) {
+        return line.slice(0, i) + line.slice(end + 2);
+      }
+      return line.slice(0, i);
+    }
+  }
+  return line;
+}
 function traceFileTaint(content, lines, ext = "") {
   const taintedVars = /* @__PURE__ */ new Map();
   const taintHistory = [];
+  let inBlockComment = false;
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
+    let raw = lines[i];
     const lineNo = i + 1;
+    if (inBlockComment) {
+      const end = raw.indexOf("*/");
+      if (end === -1) continue;
+      raw = raw.slice(end + 2);
+      inBlockComment = false;
+    }
+    if (ext !== ".py") {
+      const start = raw.indexOf("/*");
+      if (start !== -1 && raw.indexOf("*/", start + 2) === -1) {
+        raw = raw.slice(0, start);
+        inBlockComment = true;
+      }
+    }
+    const line = stripInlineComment(raw, ext);
     const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("#") || trimmed.startsWith("/*")) {
+    if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("#") || trimmed.startsWith("*")) {
       continue;
+    }
+    const assignMatch = /^\s*(?:(?:const|let|var|string|val|\$)\s+)?([$a-zA-Z_]\w*)\s*(?::=|=)\s*(.+)$/.exec(line);
+    if (assignMatch) {
+      const destVar = assignMatch[1];
+      const rhs = assignMatch[2].trim();
+      if (SANITIZER_CALL_RE.test(rhs) || SAFE_LITERAL_RE.test(rhs)) {
+        taintedVars.delete(destVar);
+        continue;
+      }
     }
     for (const pat of SOURCE_PATTERNS) {
       if (pat.regex.test(line)) {
@@ -8625,7 +8682,7 @@ function traceFileTaint(content, lines, ext = "") {
             taintHistory.push(entry);
           }
         } else {
-          const genericAssign = /^\s*(?:(?:const|let|var|string|var|val|\$)\s+)?([$a-zA-Z_]\w*)\s*(?::=|=)\s*(.+)$/.exec(line);
+          const genericAssign = /^\s*(?:(?:const|let|var|string|val|\$)\s+)?([$a-zA-Z_]\w*)\s*(?::=|=)\s*(.+)$/.exec(line);
           if (genericAssign) {
             const varName = genericAssign[1];
             const entry = {
@@ -8640,25 +8697,22 @@ function traceFileTaint(content, lines, ext = "") {
         }
       }
     }
-    if (taintedVars.size > 0) {
-      const assignMatch = /^\s*(?:(?:const|let|var|string|var|val|\$)\s+)?([$a-zA-Z_]\w*)\s*(?::=|=)\s*(.+)$/.exec(line);
-      if (assignMatch) {
-        const destVar = assignMatch[1];
-        const rhs = assignMatch[2];
-        for (const [taintedName, prev] of taintedVars.entries()) {
-          const varRegex = createVarRegex(taintedName);
-          if (varRegex.test(rhs) && destVar !== taintedName) {
-            const newHops = [...prev.hops, destVar];
-            const entry = {
-              name: destVar,
-              line: lineNo,
-              sourceExpr: prev.sourceExpr,
-              hops: newHops
-            };
-            taintedVars.set(destVar, entry);
-            taintHistory.push(entry);
-            break;
-          }
+    if (taintedVars.size > 0 && assignMatch) {
+      const destVar = assignMatch[1];
+      const rhs = assignMatch[2];
+      for (const [taintedName, prev] of taintedVars.entries()) {
+        const varRegex = createVarRegex(taintedName);
+        if (varRegex.test(rhs) && destVar !== taintedName) {
+          const newHops = [...prev.hops, destVar];
+          const entry = {
+            name: destVar,
+            line: lineNo,
+            sourceExpr: prev.sourceExpr,
+            hops: newHops
+          };
+          taintedVars.set(destVar, entry);
+          taintHistory.push(entry);
+          break;
         }
       }
     }
@@ -8678,11 +8732,13 @@ function findTaintPathForSink(taintTracker, sinkLineNo, snippet, windowLines = 3
   if (!taintTracker || taintTracker.taintedVars.size === 0) {
     return null;
   }
+  const cleanSnippet = stripInlineComment(String(snippet || ""));
+  if (!cleanSnippet.trim()) return null;
   for (const [varName, info] of taintTracker.taintedVars.entries()) {
     if (info.line > sinkLineNo) continue;
     if (sinkLineNo - info.line > 100) continue;
     const varRegex = createVarRegex(varName);
-    if (varRegex.test(snippet)) {
+    if (varRegex.test(cleanSnippet)) {
       let sinkType = "sink";
       for (const s of SINK_PATTERNS) {
         if (s.regex.test(snippet)) {
@@ -17658,7 +17714,7 @@ function renderInventoryText(inv) {
 // engine/src/mcp.mjs
 var HERE2 = dirname9(fileURLToPath2(import.meta.url));
 var SERVER_NAME = "airtight";
-var SERVER_VERSION = "0.16.3";
+var SERVER_VERSION = "0.17.0";
 var PROTOCOL_VERSION = "2024-11-05";
 function loadRulesBundle(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync14(env.AIRTIGHT_RULES)) {
@@ -19192,7 +19248,7 @@ import { dirname as dirname12, join as join24, basename as basename8 } from "nod
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var HERE3 = dirname12(fileURLToPath3(import.meta.url));
 var LSP_SERVER_NAME = "airtight-lsp";
-var LSP_SERVER_VERSION = "0.16.3";
+var LSP_SERVER_VERSION = "0.17.0";
 function loadRulesBundle2(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync17(env.AIRTIGHT_RULES)) {
     return compileAll(JSON.parse(readFileSync26(env.AIRTIGHT_RULES, "utf8")));
@@ -19522,7 +19578,7 @@ function verifyReportCitations(reportText, { root = process.cwd() } = {}) {
 
 // engine/src/cli.mjs
 var HERE4 = dirname13(fileURLToPath4(import.meta.url));
-var VERSION = "0.16.3";
+var VERSION = "0.17.0";
 var USAGE = `airtight ${VERSION} \u2014 deterministic security rule engine
 
   airtight detect [paths...]        scan for security findings (default: .)

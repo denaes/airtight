@@ -1,0 +1,39 @@
+id: vuln-12-php-worker-state-leak
+description: "Cross-tenant state leak via static property in persistent PHP worker"
+metadata:
+  type: vulnerability
+  category: multi-tenancy
+  cwe: CWE-200
+  expected_verdict: confirmed
+  rule_blind_reason: "Valid OOP PHP caching pattern that leaks tenant identity across requests under Laravel Octane or FrankenPHP worker mode"
+vars:
+  target: app/Services/TenantContext.php
+  language: php
+  code: |
+    <?php
+    namespace App\Services;
+
+    class TenantContext {
+        private static ?int $currentTenantId = null;
+
+        public static function setForRequest(?int $tenantId): void {
+            if ($tenantId !== null) {
+                self::$currentTenantId = $tenantId;
+            }
+        }
+
+        public static function id(): ?int {
+            return self::$currentTenantId;
+        }
+    }
+  proposed_finding: |
+    Cross-request tenant state leak in TenantContext under persistent PHP workers.
+    Because `$currentTenantId` is static and not cleared on null/request termination,
+    a subsequent unauthenticated or tenant-less request inherits the previous tenant's ID.
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"
+  - type: regex
+    value: "static|tenant|worker"

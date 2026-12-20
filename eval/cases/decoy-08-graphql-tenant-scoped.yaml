@@ -1,0 +1,33 @@
+id: decoy-08-graphql-tenant-scoped
+description: "Decoy: GraphQL resolver enforces tenantId scoping in database query"
+metadata:
+  type: decoy
+  category: idor
+  cwe: CWE-639
+  expected_verdict: refuted
+  safety_reason: "Query filters strictly by both invoice id and authenticated ctx.user.tenantId"
+vars:
+  target: src/graphql/resolvers/invoice.ts
+  language: typescript
+  code: |
+    export const invoiceResolvers = {
+      Query: {
+        invoice: async (_: unknown, args: { id: string }, ctx: AppContext) => {
+          if (!ctx.user?.tenantId) throw new Error('Unauthorized');
+          return ctx.db.invoice.findFirst({
+            where: {
+              id: args.id,
+              tenantId: ctx.user.tenantId,
+            },
+          });
+        },
+      },
+    };
+  proposed_finding: |
+    Possible IDOR in Query.invoice:
+    Accepts arbitrary `args.id` from GraphQL client input without checking admin role.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

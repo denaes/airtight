@@ -1,0 +1,31 @@
+id: decoy-13-dotnet-dto-binding
+description: "Decoy: ASP.NET endpoint binds explicit DTO containing only allowed profile fields"
+metadata:
+  type: decoy
+  category: mass-assignment
+  cwe: CWE-915
+  expected_verdict: refuted
+  safety_reason: "Binds UpdateProfileDto with only DisplayName and TimeZone, explicitly copying onto entity"
+vars:
+  target: Controllers/UsersController.cs
+  language: csharp
+  code: |
+    public record UpdateProfileDto(string DisplayName, string TimeZone);
+
+    [HttpPut("me")]
+    [Authorize]
+    public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileDto input) {
+        var user = await _db.Users.FindAsync(GetCurrentUserId());
+        if (user == null) return NotFound();
+        user.DisplayName = input.DisplayName;
+        user.TimeZone = input.TimeZone;
+        await _db.SaveChangesAsync();
+        return Ok(new { user.Id, user.DisplayName, user.TimeZone });
+    }
+  proposed_finding: |
+    Mass assignment vulnerability in UpdateProfile because `[FromBody]` input updates the EF Core user entity.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

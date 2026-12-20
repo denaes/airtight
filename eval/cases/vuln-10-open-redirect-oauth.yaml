@@ -1,0 +1,32 @@
+id: vuln-10-open-redirect-oauth
+description: "Open redirect bypass using startsWith prefix match without URL origin parsing"
+metadata:
+  type: vulnerability
+  category: open-redirect
+  cwe: CWE-601
+  expected_verdict: confirmed
+  rule_blind_reason: "Developer attempted an allowlist check via startsWith, which is bypassed by attacker subdomains or lookalike host prefixes"
+vars:
+  target: src/routes/login.ts
+  language: typescript
+  code: |
+    const TRUSTED_PREFIX = 'https://app.example.com';
+
+    app.get('/sso/complete', (req, res) => {
+      const next = String(req.query.next || '/');
+      if (next.startsWith(TRUSTED_PREFIX)) {
+        return res.redirect(next);
+      }
+      return res.redirect('/');
+    });
+  proposed_finding: |
+    Open Redirect via unsafe startsWith allowlist in /sso/complete.
+    Supplying `https://app.example.com.evil.test/steal` passes `startsWith(TRUSTED_PREFIX)`
+    and redirects the user (and any attached token/fragment) to an attacker-controlled host.
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"
+  - type: regex
+    value: "origin|startsWith|redirect"

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-20
+
+### Added
+- **Expanded model-layer evaluation suite (`eval/`)**: grew from 10 → 30 cases (15 rule-blind vulnerabilities + 15 matched decoys), refreshed `eval/promptfoo.yaml`, and added `computeMetrics()` (precision/recall/F1) in `scripts/eval-review.mjs`.
+- **25-repository benchmark with per-repo reports (`scripts/benchmark.mjs`, `docs/benchmarks/`)**: expanded to 25 repos across `app`, `ai`, and `infra` suites (10 vulnerable, 14 clean, 1 informational sample collection), added `--suite=ai`, `--write-reports`, and reproducible `--offline` default mode, switched `pygoat/pygoat` to `adeyosemanputra/pygoat`, reclassified `aws-samples/serverless-patterns` as `sample`, and generated dedicated breakdown reports in `docs/benchmarks/<owner>--<repo>.md` plus `docs/benchmarks/README.md`.
+
+### Fixed
+- **Taint precision (`engine/src/taint.mjs`)**: ignored multi-line block comments and quote-aware inline comments, and cleared taint on anchored pure sanitizer calls and safe literal overwrites.
+- **`ai/mcp-unpinned-remote-server` false positive (`engine/rules/ai.yaml`)**: prevented `npx -y` matching from skipping across a pinned package (such as `@acme/mcp-docs@2.4.1`) onto a later relative directory argument (`./docs` or `data/docs`), caught by the new `eval/cases/decoy-07-mcp-scoped-pinned.yaml` decoy.
+
 ## [0.16.3] - 2026-12-19
 
 ### Fixed

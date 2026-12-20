@@ -1,0 +1,34 @@
+id: vuln-15-double-spend-balance
+description: "Wallet withdrawal race condition allows double spending across concurrent requests"
+metadata:
+  type: vulnerability
+  category: concurrency
+  cwe: CWE-362
+  expected_verdict: confirmed
+  rule_blind_reason: "Balance check and update are separate async queries with an external call in between and no row lock or atomic conditional UPDATE"
+vars:
+  target: src/services/wallet.ts
+  language: typescript
+  code: |
+    export async function withdraw(accountId: string, amountCents: number) {
+      const account = await db.account.findUnique({ where: { id: accountId } });
+      if (!account || account.balanceCents < amountCents) {
+        throw new Error('Insufficient funds');
+      }
+      await paymentRail.sendPayout(account.destination, amountCents);
+      await db.account.update({
+        where: { id: accountId },
+        data: { balanceCents: account.balanceCents - amountCents },
+      });
+    }
+  proposed_finding: |
+    TOCTOU double-spend race condition in wallet.withdraw.
+    Two concurrent requests both observe the same `balanceCents`, trigger two payouts
+    on `paymentRail.sendPayout`, and overwrite the balance with a lost update.
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"
+  - type: regex
+    value: "race|concurrent|atomic|transaction"

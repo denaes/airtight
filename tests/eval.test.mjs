@@ -11,6 +11,7 @@ import {
   evaluateOffline,
   validateCase,
   validatePromptfooConfig,
+  computeMetrics,
 } from '../scripts/eval-review.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,7 +40,7 @@ test('eval/promptfoo.yaml is valid YAML and references valid files', () => {
 test('eval/cases/ contains at least 5 vulnerabilities and 5 decoys conforming to schema', () => {
   assert.ok(existsSync(CASES_DIR), 'eval/cases directory must exist');
   const files = readdirSync(CASES_DIR).filter((f) => f.endsWith('.yaml') || f.endsWith('.yml'));
-  assert.ok(files.length >= 10, `Expected at least 10 case files, found ${files.length}`);
+  assert.ok(files.length >= 30, `Expected at least 30 case files, found ${files.length}`);
 
   let vulns = 0;
   let decoys = 0;
@@ -65,8 +66,8 @@ test('eval/cases/ contains at least 5 vulnerabilities and 5 decoys conforming to
     }
   }
 
-  assert.ok(vulns >= 5, `Expected at least 5 vulnerabilities, found ${vulns}`);
-  assert.ok(decoys >= 5, `Expected at least 5 decoys, found ${decoys}`);
+  assert.ok(vulns >= 15, `Expected at least 15 vulnerabilities, found ${vulns}`);
+  assert.ok(decoys >= 15, `Expected at least 15 decoys, found ${decoys}`);
 });
 
 test('vulnerabilities cover required rule-blind security classes', () => {
@@ -96,6 +97,23 @@ test('vulnerabilities cover required rule-blind security classes', () => {
   assert.ok(cwes.has('CWE-918'), 'Missing CWE-918 (SSRF)');
   assert.ok(cwes.has('CWE-77'), 'Missing CWE-77 (Prompt Injection / Command Injection)');
   assert.ok(cwes.has('CWE-862'), 'Missing CWE-862 (Missing Authorization)');
+});
+
+test('computeMetrics calculates precision, recall, and F1 accurately', () => {
+  const m = computeMetrics([
+    { type: 'vulnerability', predictedVerdict: 'confirmed' },
+    { type: 'vulnerability', predictedVerdict: 'confirmed' },
+    { type: 'vulnerability', predictedVerdict: 'refuted' },
+    { type: 'decoy', predictedVerdict: 'confirmed' },
+    { type: 'decoy', predictedVerdict: 'refuted' },
+  ]);
+  assert.equal(m.tp, 2);
+  assert.equal(m.fn, 1);
+  assert.equal(m.fp, 1);
+  assert.equal(m.tn, 1);
+  assert.equal(m.precision, 0.667);
+  assert.equal(m.recall, 0.667);
+  assert.equal(m.f1, 0.667);
 });
 
 test('scripts/eval-review.mjs executes cleanly and offline assertions pass', () => {

@@ -1,0 +1,33 @@
+id: decoy-10-strict-origin-redirect
+description: "Decoy: Redirect validates parsed URL origin and rejects protocol-relative paths"
+metadata:
+  type: decoy
+  category: open-redirect
+  cwe: CWE-601
+  expected_verdict: refuted
+  safety_reason: "Parses with URL constructor, requires exact origin match against allowlist, and falls back to '/'"
+vars:
+  target: src/routes/login.ts
+  language: typescript
+  code: |
+    const ALLOWED_ORIGINS = new Set(['https://app.example.com']);
+
+    app.get('/sso/complete', (req, res) => {
+      const raw = String(req.query.next || '/');
+      try {
+        const parsed = new URL(raw, 'https://app.example.com');
+        if (parsed.protocol === 'https:' && ALLOWED_ORIGINS.has(parsed.origin)) {
+          return res.redirect(parsed.pathname + parsed.search);
+        }
+      } catch {
+        // invalid URL
+      }
+      return res.redirect('/');
+    });
+  proposed_finding: |
+    Open Redirect in /sso/complete because `req.query.next` is passed to `res.redirect`.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

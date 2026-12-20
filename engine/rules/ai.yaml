@@ -212,7 +212,7 @@
   files: ['**/*.json', '**/*.yaml', '**/*.yml']
   exclude: ['package.json', 'package-lock.json', '**/rules.json', 'engine/rules/**']
   match:
-    regex: (?i)(?:(?:"args"|args)\s*:\s*\[[^\]]*["'](?:-y|--yes)["'][^\]]*["'](?:@[a-z0-9_.-]+\/[a-z0-9_.-]+|[a-z0-9_.-]+\/[a-z0-9_.-]+|(?:[a-z][a-z0-9_-]*)?mcp[a-z0-9_-]*)["']|(?:"url"|url)\s*:\s*["']http:\/\/(?!localhost\b|127\.0\.0\.1\b|\[::1\]\b)[a-z0-9.-]+)
+    regex: (?i)(?:(?:"args"|args)\s*:\s*\[[^\]]*["'](?:-y|--yes)["']\s*,\s*(?:["']-[^"']*["']\s*,\s*)*["'](?:@[a-z0-9_.-]+\/[a-z0-9_.-]+|(?![.]{1,2}\/)[a-z0-9][a-z0-9_.-]*\/[a-z0-9_.-]+|(?:[a-z][a-z0-9_-]*)?mcp[a-z0-9_-]*)["']|(?:"url"|url)\s*:\s*["']http:\/\/(?!localhost\b|127\.0\.0\.1\b|\[::1\]\b)[a-z0-9.-]+)
     not_regex: (?i)^\s*(?://|#)
   message: MCP server config auto-installs an unpinned package or connects over plaintext HTTP
   why: >-

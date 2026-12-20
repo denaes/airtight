@@ -27,9 +27,9 @@ report you read later.
 - **[Dependency watch](watch.md)** — scheduled CVE monitoring for a repo or a
   stack: ranked action items, delta since the last run, honest coverage.
 - **[Headless CI agents](ci-agent.md)** — running autonomous PR reviewer agents with Claude Code and Airtight MCP.
-- **[Benchmark](benchmark.md)** — measured against 14 real repositories,
-  including what it misses.
-- **[MCP server](mcp.md)** — native Model Context Protocol server (14 tools) for Claude, Cursor, Windsurf, and Zed.
+- **[Benchmark](benchmark.md)** — measured against 25 real repositories
+  ([per-repo reports](benchmarks/README.md)), including what it misses.
+- **[MCP server](mcp.md)** — native Model Context Protocol server (16 tools) for Claude, Cursor, Windsurf, and Zed.
 - **[Architecture](architecture.md)** — how the pieces fit, and what airtight
   deliberately does not do.
 

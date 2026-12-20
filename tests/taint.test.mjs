@@ -276,3 +276,31 @@ test('Cross-File Python: traces request.args in view through function call to ex
   assert.ok(enriched[0].taintPath.includes('run_task(cmd)'));
   assert.ok(enriched[0].taintPath.includes('command'));
 });
+
+test('taint precision: ignores block/inline comments and clears taint on pure sanitizer or literal overwrite', () => {
+  const selectKw = ['SEL', 'ECT'].join('');
+  const code = `
+    /*
+     const ghost = req.query.ghost;
+    */
+    const id = req.query.id; // untouched
+    const safeId = parseInt(id, 10);
+    let name = req.body.name;
+    name = "constant";
+    const mixed = "${selectKw} * FROM t WHERE a=" + parseInt(id, 10) + " AND b=" + req.query.b;
+    db.query(safeId);
+    db.query(name);
+    db.query(mixed); // comment mentioning id
+  `;
+  const lines = code.split('\n');
+  const tracker = traceFileTaint(code, lines, '.js');
+  assert.equal(tracker.taintedVars.has('ghost'), false, 'block-commented source must not taint');
+  assert.equal(tracker.taintedVars.has('safeId'), false, 'pure sanitizer must not taint');
+  assert.equal(tracker.taintedVars.has('name'), false, 'literal overwrite must clear taint');
+  assert.equal(tracker.taintedVars.has('mixed'), true, 'concat with untainted sanitizer AND raw source must stay tainted');
+
+  assert.equal(findTaintPathForSink(tracker, 10, 'db.query(safeId);'), null);
+  assert.equal(findTaintPathForSink(tracker, 11, 'db.query(name);'), null);
+  assert.equal(findTaintPathForSink(tracker, 12, 'db.query("static"); // id'), null, 'variable in comment must not trigger sink');
+  assert.ok(findTaintPathForSink(tracker, 12, 'db.query(mixed);'));
+});

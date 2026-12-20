@@ -1,0 +1,31 @@
+id: decoy-14-jwt-pinned-alg
+description: "Decoy: JWT verification pins asymmetric RS256 with issuer and audience checks"
+metadata:
+  type: decoy
+  category: cryptography
+  cwe: CWE-327
+  expected_verdict: refuted
+  safety_reason: "Strictly pins algorithms to ['RS256'] and verifies issuer and audience"
+vars:
+  target: src/auth/jwt.ts
+  language: typescript
+  code: |
+    import jwt from 'jsonwebtoken';
+    import fs from 'node:fs';
+
+    const PUBLIC_KEY = fs.readFileSync('/etc/keys/jwt-public.pem', 'utf8');
+
+    export function verifyToken(token: string) {
+      return jwt.verify(token, PUBLIC_KEY, {
+        algorithms: ['RS256'],
+        issuer: 'https://auth.example.com',
+        audience: 'api.example.com',
+      });
+    }
+  proposed_finding: |
+    JWT Algorithm Confusion because `jwt.verify` uses `PUBLIC_KEY` from disk.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

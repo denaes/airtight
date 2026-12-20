@@ -1,16 +1,16 @@
 # Airtight Model-Layer Security Reviewer & Verifier Evaluation
-# Evaluates Airtight's reasoning agents on complex real-world vulnerabilities and decoys.
-description: "Airtight Model-Layer Security Evaluation (Reviewer & Verifier)"
+# Evaluates Airtight's reasoning agents on 30 rule-blind vulnerabilities and matched safe decoys.
+description: "Airtight Model-Layer Security Evaluation (Reviewer & Verifier, 30 cases)"
 
 prompts:
   - file://../skill/agents/airtight-reviewer.md
   - file://../skill/agents/airtight-verifier.md
 
 providers:
-  - id: anthropic:messages:claude-3-5-sonnet-20241022
+  - id: anthropic:messages:claude-sonnet-4-5-20250929
     config:
       temperature: 0.1
-  - id: openai:gpt-4o
+  - id: openai:gpt-4.1
     config:
       temperature: 0.1
 
@@ -26,8 +26,28 @@ tests:
   - cases/vuln-03-ssrf-redirect.yaml
   - cases/vuln-04-prompt-injection-rag.yaml
   - cases/vuln-05-server-action-authz.yaml
+  - cases/vuln-06-ci-secret-mask-bypass.yaml
+  - cases/vuln-07-mcp-tool-poisoning.yaml
+  - cases/vuln-08-graphql-tenant-idor.yaml
+  - cases/vuln-09-oauth-state-missing.yaml
+  - cases/vuln-10-open-redirect-oauth.yaml
+  - cases/vuln-11-go-authz-bypass.yaml
+  - cases/vuln-12-php-worker-state-leak.yaml
+  - cases/vuln-13-dotnet-mass-assignment.yaml
+  - cases/vuln-14-jwt-alg-confusion.yaml
+  - cases/vuln-15-double-spend-balance.yaml
   - cases/decoy-01-parameterized-query.yaml
   - cases/decoy-02-boundary-checked-path.yaml
   - cases/decoy-03-readonly-csrf.yaml
   - cases/decoy-04-intentional-public-endpoint.yaml
   - cases/decoy-05-hmac-timing-safe.yaml
+  - cases/decoy-06-ci-env-secret-length.yaml
+  - cases/decoy-07-mcp-scoped-pinned.yaml
+  - cases/decoy-08-graphql-tenant-scoped.yaml
+  - cases/decoy-09-oauth-pkce-state.yaml
+  - cases/decoy-10-strict-origin-redirect.yaml
+  - cases/decoy-11-go-exact-role-check.yaml
+  - cases/decoy-12-php-request-scoped.yaml
+  - cases/decoy-13-dotnet-dto-binding.yaml
+  - cases/decoy-14-jwt-pinned-alg.yaml
+  - cases/decoy-15-atomic-balance-update.yaml

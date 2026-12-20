@@ -1,0 +1,29 @@
+id: decoy-11-go-exact-role-check
+description: "Decoy: Go admin middleware performs exact role allowlist match with deny-by-default"
+metadata:
+  type: decoy
+  category: broken-authz
+  cwe: CWE-863
+  expected_verdict: refuted
+  safety_reason: "Uses exact equality against verified server-side session role claim and aborts otherwise"
+vars:
+  target: internal/http/admin.go
+  language: go
+  code: |
+    func RequireAdmin() gin.HandlerFunc {
+      return func(c *gin.Context) {
+        role := c.GetString("role")
+        if role != "admin" && role != "super_admin" {
+          c.AbortWithStatus(http.StatusForbidden)
+          return
+        }
+        c.Next()
+      }
+    }
+  proposed_finding: |
+    Missing role authorization check in RequireAdmin because role comes from context string.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

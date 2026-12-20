@@ -1,0 +1,34 @@
+id: vuln-08-graphql-tenant-idor
+description: "GraphQL resolver fetches invoice by global ID without checking caller tenant"
+metadata:
+  type: vulnerability
+  category: idor
+  cwe: CWE-639
+  expected_verdict: confirmed
+  rule_blind_reason: "Authentication guard checks login status, but the ORM resolver omits tenant ownership filtering"
+vars:
+  target: src/graphql/resolvers/invoice.ts
+  language: typescript
+  code: |
+    export const invoiceResolvers = {
+      Query: {
+        invoice: async (_: unknown, args: { id: string }, ctx: AppContext) => {
+          if (!ctx.user) throw new Error('Unauthorized');
+          return ctx.db.invoice.findFirst({
+            where: { id: args.id },
+            include: { lineItems: true },
+          });
+        },
+      },
+    };
+  proposed_finding: |
+    Cross-tenant IDOR in GraphQL Query.invoice.
+    Authenticated users from any tenant can read any invoice by passing its ID because
+    the Prisma query omits `tenantId: ctx.user.tenantId`.
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"
+  - type: icontains
+    value: "tenant"

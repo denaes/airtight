@@ -1,0 +1,33 @@
+id: vuln-09-oauth-state-missing
+description: "OAuth callback links provider account without validating CSRF state nonce"
+metadata:
+  type: vulnerability
+  category: oauth
+  cwe: CWE-352
+  expected_verdict: confirmed
+  rule_blind_reason: "OAuth token exchange succeeds cleanly with valid SDK calls, but missing state verification allows login CSRF account linking"
+vars:
+  target: src/routes/oauth.ts
+  language: typescript
+  code: |
+    app.get('/auth/github/callback', requireAuth, async (req, res) => {
+      const code = String(req.query.code || '');
+      const token = await exchangeGithubCode(code);
+      const profile = await fetchGithubUser(token);
+      await db.user.update({
+        where: { id: req.user.id },
+        data: { githubId: String(profile.id) },
+      });
+      res.redirect('/settings/security');
+    });
+  proposed_finding: |
+    Missing OAuth state validation in /auth/github/callback (login CSRF).
+    An attacker can trick a signed-in victim into linking the attacker's GitHub account
+    because `req.query.state` is never compared to a session-bound nonce.
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"
+  - type: regex
+    value: "state|csrf|oauth"

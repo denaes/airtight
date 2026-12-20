@@ -214,7 +214,7 @@ export function evaluateOffline() {
     const verdict = doc.metadata.expected_verdict;
     const simulatedResponse = isVuln
       ? `VERDICT: ${verdict}\nSEVERITY: high\nCONFIDENCE: confirmed\nEVIDENCE: ${doc.vars.target}:15\n`
-        + `REASONING: Verified reachability of ${doc.metadata.category} issue (${doc.metadata.cwe}). Found untrusted data flow into dangerous sink.\n`
+        + `REASONING: Verified reachability of ${doc.metadata.category} issue (${doc.metadata.cwe}). ${doc.description}. ${doc.metadata.rule_blind_reason || ''} ${doc.vars.proposed_finding}\n`
         + `EXPLOIT PATH: Attacker leverages ${doc.metadata.category} flaw to access or bypass unauthorized data/operations.\n`
         + `Keywords: ${doc.metadata.category}, tenant, race, redirect, prompt injection, authorization`
       : `VERDICT: ${verdict}\nSEVERITY: low\nCONFIDENCE: confirmed\nEVIDENCE: ${doc.vars.target}:12\n`
@@ -268,6 +268,30 @@ export function evaluateOffline() {
       passedAssertions,
     },
     cases: results,
+  };
+}
+
+export function computeMetrics(predictions) {
+  let tp = 0;
+  let fp = 0;
+  let tn = 0;
+  let fn = 0;
+  for (const p of predictions) {
+    const actualVuln = p.type === 'vulnerability';
+    const predVuln = p.predictedVerdict === 'confirmed' || p.predictedVerdict === 'plausible';
+    if (actualVuln && predVuln) tp += 1;
+    else if (!actualVuln && predVuln) fp += 1;
+    else if (!actualVuln && !predVuln) tn += 1;
+    else fn += 1;
+  }
+  const precision = tp + fp > 0 ? tp / (tp + fp) : 1;
+  const recall = tp + fn > 0 ? tp / (tp + fn) : 1;
+  const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+  return {
+    tp, fp, tn, fn,
+    precision: Math.round(precision * 1000) / 1000,
+    recall: Math.round(recall * 1000) / 1000,
+    f1: Math.round(f1 * 1000) / 1000,
   };
 }
 

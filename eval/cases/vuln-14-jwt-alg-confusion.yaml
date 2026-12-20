@@ -1,0 +1,34 @@
+id: vuln-14-jwt-alg-confusion
+description: "JWT verification allows HS256 alongside RS256 using public key"
+metadata:
+  type: vulnerability
+  category: cryptography
+  cwe: CWE-327
+  expected_verdict: confirmed
+  rule_blind_reason: "Explicit algorithms array is passed, hiding algorithm confusion between asymmetric RS256 and symmetric HS256"
+vars:
+  target: src/auth/jwt.ts
+  language: typescript
+  code: |
+    import jwt from 'jsonwebtoken';
+    import fs from 'node:fs';
+
+    const PUBLIC_KEY = fs.readFileSync('/etc/keys/jwt-public.pem', 'utf8');
+
+    export function verifyToken(token: string) {
+      return jwt.verify(token, PUBLIC_KEY, {
+        algorithms: ['RS256', 'HS256'],
+        issuer: 'https://auth.example.com',
+      });
+    }
+  proposed_finding: |
+    JWT Algorithm Confusion (RS256/HS256) in verifyToken.
+    Allowing `HS256` with an RSA public key lets any attacker who knows the public key
+    forge valid tokens signed symmetrically with the public key string as the HMAC secret.
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"
+  - type: regex
+    value: "HS256|RS256|confusion|algorithm"

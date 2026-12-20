@@ -118,18 +118,85 @@ export const SINK_PATTERNS = [
  * 2. Taint propagation through variable assignments, string concat, and template literals
  * 3. Hops and provenance for every tainted variable
  */
+const SANITIZER_CALL_RE = /^(?:(?:await\s+)?(?:parseInt|parseFloat|Number|Boolean|encodeURIComponent|escapeHtml|escape_html|DOMPurify\.sanitize|validator\.escape|path\.basename|shlex\.quote|html\.escape|intval|floatval|htmlspecialchars|strconv\.(?:Atoi|ParseInt|ParseFloat|ParseBool)|Integer\.parseInt|Long\.parseLong|Double\.parseDouble|int|float|bool)\s*\([^()]*\))\s*;?\s*$/;
+const SAFE_LITERAL_RE = /^(?:["'`][^"'`$\\]*["'`]|-?\d+(?:\.\d+)?|true|false|null|undefined|None|nil|True|False)\s*;?\s*$/;
+
+/**
+ * Strip single-line trailing comments outside quoted strings, preserving line length intent.
+ */
+function stripInlineComment(line, ext = '') {
+  const isHashLang = ext === '.py' || ext === '.sh' || ext === '.rb' || ext === '.yaml' || ext === '.yml';
+  let inStr = false;
+  let quote = '';
+  let escaped = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    const next = line[i + 1];
+    if (inStr) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) inStr = false;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      inStr = true;
+      quote = ch;
+      continue;
+    }
+    if (!isHashLang && ch === '/' && next === '/') return line.slice(0, i);
+    if (isHashLang && ch === '#') return line.slice(0, i);
+    if (!isHashLang && ch === '/' && next === '*') {
+      const end = line.indexOf('*/', i + 2);
+      if (end !== -1) {
+        return line.slice(0, i) + line.slice(end + 2);
+      }
+      return line.slice(0, i);
+    }
+  }
+  return line;
+}
+
 export function traceFileTaint(content, lines, ext = '') {
   // Map of tainted variable name -> { name, line, sourceExpr, hops: string[] }
   const taintedVars = new Map();
   // Array of all detected taint hops/records
   const taintHistory = [];
+  let inBlockComment = false;
 
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
+    let raw = lines[i];
     const lineNo = i + 1;
+
+    // Handle multi-line /* ... */ block comments accurately.
+    if (inBlockComment) {
+      const end = raw.indexOf('*/');
+      if (end === -1) continue;
+      raw = raw.slice(end + 2);
+      inBlockComment = false;
+    }
+    if (ext !== '.py') {
+      const start = raw.indexOf('/*');
+      if (start !== -1 && raw.indexOf('*/', start + 2) === -1) {
+        raw = raw.slice(0, start);
+        inBlockComment = true;
+      }
+    }
+
+    const line = stripInlineComment(raw, ext);
     const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('#') || trimmed.startsWith('/*')) {
+    if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('#') || trimmed.startsWith('*')) {
       continue;
+    }
+
+    // Track if a direct assignment is sanitized or overwritten by a constant literal.
+    const assignMatch = /^\s*(?:(?:const|let|var|string|val|\$)\s+)?([$a-zA-Z_]\w*)\s*(?::=|=)\s*(.+)$/.exec(line);
+    if (assignMatch) {
+      const destVar = assignMatch[1];
+      const rhs = assignMatch[2].trim();
+      if (SANITIZER_CALL_RE.test(rhs) || SAFE_LITERAL_RE.test(rhs)) {
+        taintedVars.delete(destVar);
+        continue;
+      }
     }
 
     // Step 1: Detect new input sources on this line
@@ -152,7 +219,7 @@ export function traceFileTaint(content, lines, ext = '') {
           }
         } else {
           // Check for generic assignment: varName = ...source...
-          const genericAssign = /^\s*(?:(?:const|let|var|string|var|val|\$)\s+)?([$a-zA-Z_]\w*)\s*(?::=|=)\s*(.+)$/.exec(line);
+          const genericAssign = /^\s*(?:(?:const|let|var|string|val|\$)\s+)?([$a-zA-Z_]\w*)\s*(?::=|=)\s*(.+)$/.exec(line);
           if (genericAssign) {
             const varName = genericAssign[1];
             const entry = {
@@ -170,28 +237,25 @@ export function traceFileTaint(content, lines, ext = '') {
 
     // Step 2: Track taint propagation across assignments:
     // e.g. newVar = ... existingTaintedVar ...
-    if (taintedVars.size > 0) {
-      const assignMatch = /^\s*(?:(?:const|let|var|string|var|val|\$)\s+)?([$a-zA-Z_]\w*)\s*(?::=|=)\s*(.+)$/.exec(line);
-      if (assignMatch) {
-        const destVar = assignMatch[1];
-        const rhs = assignMatch[2];
+    if (taintedVars.size > 0 && assignMatch) {
+      const destVar = assignMatch[1];
+      const rhs = assignMatch[2];
 
-        // Check if any existing tainted variable appears in the RHS
-        for (const [taintedName, prev] of taintedVars.entries()) {
-          const varRegex = createVarRegex(taintedName);
-          if (varRegex.test(rhs) && destVar !== taintedName) {
-            // Propagate taint to destVar
-            const newHops = [...prev.hops, destVar];
-            const entry = {
-              name: destVar,
-              line: lineNo,
-              sourceExpr: prev.sourceExpr,
-              hops: newHops,
-            };
-            taintedVars.set(destVar, entry);
-            taintHistory.push(entry);
-            break;
-          }
+      // Check if any existing tainted variable appears in the RHS
+      for (const [taintedName, prev] of taintedVars.entries()) {
+        const varRegex = createVarRegex(taintedName);
+        if (varRegex.test(rhs) && destVar !== taintedName) {
+          // Propagate taint to destVar
+          const newHops = [...prev.hops, destVar];
+          const entry = {
+            name: destVar,
+            line: lineNo,
+            sourceExpr: prev.sourceExpr,
+            hops: newHops,
+          };
+          taintedVars.set(destVar, entry);
+          taintHistory.push(entry);
+          break;
         }
       }
     }
@@ -218,6 +282,8 @@ export function findTaintPathForSink(taintTracker, sinkLineNo, snippet, windowLi
   if (!taintTracker || taintTracker.taintedVars.size === 0) {
     return null;
   }
+  const cleanSnippet = stripInlineComment(String(snippet || ''));
+  if (!cleanSnippet.trim()) return null;
 
   // Check if snippet contains any of the tainted variables
   for (const [varName, info] of taintTracker.taintedVars.entries()) {
@@ -228,7 +294,7 @@ export function findTaintPathForSink(taintTracker, sinkLineNo, snippet, windowLi
     if (sinkLineNo - info.line > 100) continue;
 
     const varRegex = createVarRegex(varName);
-    if (varRegex.test(snippet)) {
+    if (varRegex.test(cleanSnippet)) {
       // Find sink type
       let sinkType = 'sink';
       for (const s of SINK_PATTERNS) {
