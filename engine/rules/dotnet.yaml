@@ -66,3 +66,76 @@
   why: MD5 and SHA1 are cryptographically broken, un-salted, and computationally fast algorithms
     vulnerable to rainbow table attacks and high-speed GPU hash cracking.
   fix: Use ASP.NET Core PasswordHasher<T>, PBKDF2 (Rfc2898DeriveBytes), or Argon2id with random salts.
+
+- id: dotnet/web-config-hardcoded-machinekey
+  name: ASP.NET web.config contains hardcoded machineKey validationKey or decryptionKey
+  domain: secrets
+  severity: critical
+  confidence: confirmed
+  tier: immediate
+  cwe: CWE-798
+  owasp: A07:2021
+  files:
+    - "**/web.config"
+    - "**/Web.config"
+    - "**/web.*.config"
+    - "**/Web.*.config"
+    - "**/*.config"
+  match:
+    regex: '(?i)(?:validationKey|decryptionKey)\s*=\s*"(?!AutoGenerate\b)[0-9A-Fa-f]{16,}"'
+    not_regex: '^\s*<!--'
+  redact: true
+  snippet: capture
+  message: Hardcoded ASP.NET machineKey allows ViewState forgery and deserialization RCE if disclosed
+  why: Committed ASP.NET machineKey values in web.config or app.config allow attackers to forge signed
+    ViewState payloads for remote code execution. Active IIS/ASP.NET exploits such as NemesIIS
+    (CVE-2026-142748) target machineKey material directly so compromise persists even after patching.
+  fix: Remove hardcoded machineKey values from source control, store environment-specific keys in a
+    secret manager or IIS configuration, and rotate any key that was ever committed.
+
+- id: dotnet/web-config-debug-or-errors
+  name: ASP.NET web.config enables debug compilation or disables custom errors
+  domain: appsec
+  severity: medium
+  confidence: confirmed
+  tier: advisory
+  cwe: CWE-489
+  owasp: A05:2021
+  files:
+    - "**/web.config"
+    - "**/Web.config"
+    - "**/web.*.config"
+    - "**/Web.*.config"
+  match:
+    regex: '(?i)(?:<compilation\b[^>]*\bdebug\s*=\s*"true"|<customErrors\b[^>]*\bmode\s*=\s*"Off")'
+    not_regex: '^\s*<!--'
+  message: ASP.NET web.config enables debug="true" or customErrors mode="Off"
+  why: Leaving debug compilation enabled or customErrors disabled in ASP.NET reveals detailed stack
+    traces, server paths, and runtime internals that speed up reconnaissance and RCE exploit tuning
+    against IIS hosts (such as CVE-2026-142748).
+  fix: Set debug="false" and customErrors mode="On" (or "RemoteOnly") in production web.config
+    transforms (Web.Release.config).
+
+- id: dotnet/legacy-net-framework-target
+  name: Project or web.config targets legacy .NET Framework 4.x (classic ASP.NET/IIS exposure)
+  domain: supply-chain
+  severity: medium
+  confidence: firm
+  tier: advisory
+  cwe: CWE-1104
+  owasp: A06:2021
+  files:
+    - "**/web.config"
+    - "**/Web.config"
+    - "**/web.*.config"
+    - "**/Web.*.config"
+    - "**/*.csproj"
+  match:
+    regex: '(?i)(?:targetFramework\s*=\s*"4\.\d(?:\.\d)?"|<TargetFrameworkVersion>\s*v4\.\d(?:\.\d)?\s*</TargetFrameworkVersion>|<TargetFramework>\s*net4\d{1,2}\s*</TargetFramework>)'
+    not_regex: '^\s*<!--'
+  message: Targets legacy .NET Framework 4.x (classic ASP.NET/IIS attack surface)
+  why: Classic ASP.NET on .NET Framework hosted under IIS remains a prime target for critical
+    runtime and path-handling RCEs such as NemesIIS (CVE-2026-142748) and CVE-2026-105519.
+    Verify December 2026+ Windows/.NET cumulative patches are installed or plan migration to .NET 8+.
+  fix: Ensure host servers have current .NET Framework security updates applied immediately,
+    rotate exposed machineKeys if unpatched while internet-facing, and plan migration to .NET 8+.

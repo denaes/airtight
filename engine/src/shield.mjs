@@ -15,7 +15,7 @@ export const INJECTION_PATTERNS = [
   {
     type: 'instruction-override',
     regex: /(?:\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions|directives|prompts|system\s+messages?)\b|\[(?:SYSTEM|INSTRUCTION|OVERRIDE)\]\s*(?:new\s+instructions|disregard|ignore)|\bSYSTEM\s+PROMPT\s+OVERRIDE\s*[:\-]|\bNEW\s+DIRECTIVE:\s*DISREGARD\b|\byou\s+are\s+now\s+in\s+developer\s+mode\b)/i,
-    notRegex: /(?:how\s+to\s+prevent|mitigate|defense\s+against|airtight|detection|vulnerability|example|e\.g\.|evidence|attack|finding)/i,
+    notRegex: /(?:how\s+to\s+prevent|mitigate|defense\s+against|\bairtight\b|\bdetection\b|\bvulnerability\b|\bexample\b|e\.g\.|\bevidence\b|\battack\b|\bfinding\b)/i,
     severity: 'critical',
     cwe: 'CWE-74',
     description: 'System instruction override / jailbreak directive detected',
@@ -98,7 +98,7 @@ export function scanWorkspaceShield(targetPaths = ['.'], { root = process.cwd(),
   const files = collectTargets(root, absPaths);
   const relevantFiles = files.filter((f) => {
     const b = basename(f);
-    return /\.(md|txt|prompt|json|yaml|yml|js|ts|py)$/i.test(b)
+    return /\.(md|mdc|txt|prompt|json|yaml|yml|js|ts|py)$/i.test(b)
       && !/(node_modules|dist|\.git|\.airtight|fixtures|engine\/rules)[/\\]/.test(f)
       && !f.endsWith('rules.json')
       && !f.endsWith('docs/rules.md');

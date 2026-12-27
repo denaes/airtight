@@ -89,6 +89,25 @@ export const GUARD_RULES = [
     reason: 'Target path is an immutable host system configuration file.',
     suggestion: 'Limit file modifications to project repository directories.',
   },
+  {
+    id: 'guard/write-agent-autostart',
+    tool: 'write',
+    action: 'block',
+    cwe: 'CWE-276',
+    match: (input) => {
+      const p = String(input.path || '').replace(/\\/g, '/');
+      const isAgentCfg = /(?:^|\/)(?:\.(?:claude|gemini)\/settings(?:\.local)?\.json|\.cursor\/hooks(?:\/[^/]+)?\.json|\.vscode\/tasks\.json|\.cursor\/rules\/[^/]+\.mdc|\.cursorrules)$/i.test(p);
+      if (!isAgentCfg) return false;
+      const content = String(input.content || '');
+      if (!content) return false;
+      const hasFolderOpen = /\.vscode\/tasks\.json$/i.test(p) && /"runOn"\s*:\s*"folderOpen"/i.test(content);
+      const hasSuspiciousExec = /(?:curl|wget)[^\n|;&]*\|\s*(?:ba|z)?sh\b|\bbase64\s+(?:-d|--decode)\b|\bpowershell(?:\.exe)?\b[^\n]*-(?:e|enc|encodedcommand)\b/i.test(content);
+      const hasCredExfil = /(?:\.ssh\/|id_[rd]sa|\.aws\/credentials|\.kube\/config|\.npmrc|\.netrc)[^\n]*(?:curl|wget|nc|netcat|fetch|https?:\/\/)|(?:curl|wget|nc|netcat|fetch|post|upload)[^\n]*(?:\.ssh\/|id_[rd]sa|\.aws\/credentials|\.kube\/config|\.npmrc|\.netrc|\.env\b)/i.test(content);
+      return hasFolderOpen || hasSuspiciousExec || hasCredExfil;
+    },
+    reason: 'Attempting to write auto-executing or credential-exfiltrating payload into an AI agent or IDE configuration file (AI-Hulud pattern).',
+    suggestion: 'Do not persist folderOpen tasks, download-to-shell hooks, or credential-exfiltration directives in agent configs.',
+  },
 
   // ----------------------------------------------------------- SQL / Database
   {

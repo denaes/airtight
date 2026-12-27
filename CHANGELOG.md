@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-27
+
+### Added
+- **5 new deterministic rules (265 total, 197 immediate)** with full flag/pass fixture corpora:
+  - `ai/agent-hook-suspicious-exec`: flags `.claude/settings*.json`, `.gemini/settings.json`, and `.cursor/hooks*.json` hooks running download-to-shell, `base64 -d`, encoded PowerShell, inline interpreter network/exec/read, or credential exfiltration (AI-Hulud campaign).
+  - `ai/vscode-folder-open-task`: flags `.vscode/tasks.json` tasks configured with `"runOn": "folderOpen"` (advisory).
+  - `dotnet/web-config-hardcoded-machinekey`: detects hardcoded hex ASP.NET `validationKey`/`decryptionKey` values (redacted, NemesIIS `CVE-2026-142748` post-patch persistence vector).
+  - `dotnet/web-config-debug-or-errors`: flags ASP.NET `debug="true"` and `<customErrors mode="Off">` (advisory).
+  - `dotnet/legacy-net-framework-target`: flags legacy `.NET Framework 4.x` targets (`targetFramework="4.x"`, `TargetFrameworkVersion`, `net4*`) exposed to classic ASP.NET/IIS advisories (advisory).
+- **Cursor `.mdc` rule coverage**: extended `ai/skill-exfiltration-directive`, `ai/indirect-prompt-injection`, `ai/hidden-unicode-instructions`, `vet.mjs`, and `shield.mjs` to scan `**/*.mdc` files; allowed `.vscode` and `.gemini` in `vet.mjs` workspace walks.
+- **Guard self-protection (`engine/src/guard.mjs`)**: added `guard/write-agent-autostart` blocking writes to `.claude/settings*.json`, `.gemini/settings.json`, `.cursor/hooks*.json`, `.vscode/tasks.json`, `.cursor/rules/*.mdc`, and `.cursorrules` when content contains `folderOpen`, suspicious execution, or credential exfiltration (benign edits remain allowed).
+
+### Fixed
+- **OpenAPI/Swagger exclusion in `ai/mcp-unpinned-remote-server` (`engine/rules/ai.yaml`)**: excluded `openapi.{yml,yaml,json}`, `swagger.{yml,yaml,json}`, and `*.openapi.*` so non-MCP API specs no longer trigger plaintext MCP URL warnings.
+- **Word boundaries in `shield.mjs` `instruction-override` `notRegex`**: added `\b` boundaries around `attack`, `example`, `airtight`, `detection`, `vulnerability`, `evidence`, and `finding` so substrings like `attacker.test` no longer suppress prompt-injection alerts.
+
 ## [0.17.0] - 2026-12-20
 
 ### Added

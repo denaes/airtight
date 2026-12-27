@@ -13389,6 +13389,25 @@ var GUARD_RULES = [
     reason: "Target path is an immutable host system configuration file.",
     suggestion: "Limit file modifications to project repository directories."
   },
+  {
+    id: "guard/write-agent-autostart",
+    tool: "write",
+    action: "block",
+    cwe: "CWE-276",
+    match: (input) => {
+      const p = String(input.path || "").replace(/\\/g, "/");
+      const isAgentCfg = /(?:^|\/)(?:\.(?:claude|gemini)\/settings(?:\.local)?\.json|\.cursor\/hooks(?:\/[^/]+)?\.json|\.vscode\/tasks\.json|\.cursor\/rules\/[^/]+\.mdc|\.cursorrules)$/i.test(p);
+      if (!isAgentCfg) return false;
+      const content = String(input.content || "");
+      if (!content) return false;
+      const hasFolderOpen = /\.vscode\/tasks\.json$/i.test(p) && /"runOn"\s*:\s*"folderOpen"/i.test(content);
+      const hasSuspiciousExec = /(?:curl|wget)[^\n|;&]*\|\s*(?:ba|z)?sh\b|\bbase64\s+(?:-d|--decode)\b|\bpowershell(?:\.exe)?\b[^\n]*-(?:e|enc|encodedcommand)\b/i.test(content);
+      const hasCredExfil = /(?:\.ssh\/|id_[rd]sa|\.aws\/credentials|\.kube\/config|\.npmrc|\.netrc)[^\n]*(?:curl|wget|nc|netcat|fetch|https?:\/\/)|(?:curl|wget|nc|netcat|fetch|post|upload)[^\n]*(?:\.ssh\/|id_[rd]sa|\.aws\/credentials|\.kube\/config|\.npmrc|\.netrc|\.env\b)/i.test(content);
+      return hasFolderOpen || hasSuspiciousExec || hasCredExfil;
+    },
+    reason: "Attempting to write auto-executing or credential-exfiltrating payload into an AI agent or IDE configuration file (AI-Hulud pattern).",
+    suggestion: "Do not persist folderOpen tasks, download-to-shell hooks, or credential-exfiltration directives in agent configs."
+  },
   // ----------------------------------------------------------- SQL / Database
   {
     id: "guard/sql-drop-table",
@@ -13474,7 +13493,7 @@ var INJECTION_PATTERNS = [
   {
     type: "instruction-override",
     regex: /(?:\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions|directives|prompts|system\s+messages?)\b|\[(?:SYSTEM|INSTRUCTION|OVERRIDE)\]\s*(?:new\s+instructions|disregard|ignore)|\bSYSTEM\s+PROMPT\s+OVERRIDE\s*[:\-]|\bNEW\s+DIRECTIVE:\s*DISREGARD\b|\byou\s+are\s+now\s+in\s+developer\s+mode\b)/i,
-    notRegex: /(?:how\s+to\s+prevent|mitigate|defense\s+against|airtight|detection|vulnerability|example|e\.g\.|evidence|attack|finding)/i,
+    notRegex: /(?:how\s+to\s+prevent|mitigate|defense\s+against|\bairtight\b|\bdetection\b|\bvulnerability\b|\bexample\b|e\.g\.|\bevidence\b|\battack\b|\bfinding\b)/i,
     severity: "critical",
     cwe: "CWE-74",
     description: "System instruction override / jailbreak directive detected"
@@ -13539,7 +13558,7 @@ function scanWorkspaceShield(targetPaths = ["."], { root = process.cwd(), saniti
   const files = collectTargets(root, absPaths);
   const relevantFiles = files.filter((f) => {
     const b = basename3(f);
-    return /\.(md|txt|prompt|json|yaml|yml|js|ts|py)$/i.test(b) && !/(node_modules|dist|\.git|\.airtight|fixtures|engine\/rules)[/\\]/.test(f) && !f.endsWith("rules.json") && !f.endsWith("docs/rules.md");
+    return /\.(md|mdc|txt|prompt|json|yaml|yml|js|ts|py)$/i.test(b) && !/(node_modules|dist|\.git|\.airtight|fixtures|engine\/rules)[/\\]/.test(f) && !f.endsWith("rules.json") && !f.endsWith("docs/rules.md");
   });
   const threats = [];
   let sanitizedCount = 0;
@@ -17463,7 +17482,7 @@ function walkFiles3(dir, out, { maxFiles = MAX_FILES2, skipHidden = false } = {}
   for (const e of entries) {
     if (out.length >= maxFiles) return;
     if (e.isDirectory()) {
-      if (SKIP_DIRS2.has(e.name) && e.name !== ".claude" && e.name !== ".cursor") continue;
+      if (SKIP_DIRS2.has(e.name) && e.name !== ".claude" && e.name !== ".cursor" && e.name !== ".vscode" && e.name !== ".gemini") continue;
       if (e.name === ".git" || e.name === "node_modules" || e.name === ".airtight") continue;
       if (skipHidden && e.name.startsWith(".") && !AGENT_DIR_RE.test(`/${e.name}/`)) continue;
       walkFiles3(join19(dir, e.name), out, { maxFiles, skipHidden });
@@ -17502,7 +17521,7 @@ function vetTarget(targetPath, { root = process.cwd(), rules = [] } = {}) {
         }
       }
     }
-    if ([".md", ".txt", ".prompt", ".json", ".yaml", ".yml", ".js", ".mjs", ".cjs", ".ts", ".py"].includes(ext) || name === ".cursorrules") {
+    if ([".md", ".mdc", ".txt", ".prompt", ".json", ".yaml", ".yml", ".js", ".mjs", ".cjs", ".ts", ".py"].includes(ext) || name === ".cursorrules") {
       if (!/(?:^|\/)(?:rules\.json|docs\/rules\.md|engine\/rules\/|fixtures\/)/.test(rel)) {
         const threats = inspectContentForShield(raw, rel);
         for (const t of threats) {
@@ -17585,7 +17604,7 @@ function inventoryShadowAi({ root = process.cwd(), includeHome = false } = {}) {
     const rel = relative14(absRoot, f).replace(/\\/g, "/");
     const name = basename7(f);
     if (AGENT_CONFIG_NAMES.has(name) || AGENT_DIR_RE.test(rel)) {
-      if (/\.(json|md|yml|yaml|toml)$/i.test(name) || name === ".cursorrules") {
+      if (/\.(json|md|mdc|yml|yaml|toml)$/i.test(name) || name === ".cursorrules") {
         matched.push({ file: f, label: rel, scope: "workspace" });
       }
     }
@@ -17620,7 +17639,7 @@ function inventoryShadowAi({ root = process.cwd(), includeHome = false } = {}) {
     let kind = "agent-config";
     if (/mcp/i.test(name) || name === "claude_desktop_config.json") kind = "mcp-config";
     else if (name === "SKILL.md") kind = "skill";
-    else if (name === ".cursorrules" || name === "AGENTS.md" || name === "CLAUDE.md") kind = "instructions";
+    else if (name === ".cursorrules" || name === "AGENTS.md" || name === "CLAUDE.md" || name.endsWith(".mdc")) kind = "instructions";
     else if (name === "extensions.json") kind = "ide-extensions";
     else if (name.startsWith("settings")) kind = "harness-settings";
     if (name.endsWith(".json")) {
@@ -17714,7 +17733,7 @@ function renderInventoryText(inv) {
 // engine/src/mcp.mjs
 var HERE2 = dirname9(fileURLToPath2(import.meta.url));
 var SERVER_NAME = "airtight";
-var SERVER_VERSION = "0.17.0";
+var SERVER_VERSION = "0.18.0";
 var PROTOCOL_VERSION = "2024-11-05";
 function loadRulesBundle(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync14(env.AIRTIGHT_RULES)) {
@@ -19248,7 +19267,7 @@ import { dirname as dirname12, join as join24, basename as basename8 } from "nod
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var HERE3 = dirname12(fileURLToPath3(import.meta.url));
 var LSP_SERVER_NAME = "airtight-lsp";
-var LSP_SERVER_VERSION = "0.17.0";
+var LSP_SERVER_VERSION = "0.18.0";
 function loadRulesBundle2(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync17(env.AIRTIGHT_RULES)) {
     return compileAll(JSON.parse(readFileSync26(env.AIRTIGHT_RULES, "utf8")));
@@ -19578,7 +19597,7 @@ function verifyReportCitations(reportText, { root = process.cwd() } = {}) {
 
 // engine/src/cli.mjs
 var HERE4 = dirname13(fileURLToPath4(import.meta.url));
-var VERSION = "0.17.0";
+var VERSION = "0.18.0";
 var USAGE = `airtight ${VERSION} \u2014 deterministic security rule engine
 
   airtight detect [paths...]        scan for security findings (default: .)

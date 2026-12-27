@@ -3,7 +3,7 @@
 Security guidance for AI coding agents. One skill, deterministic rule packs, and
 an edit hook that catches the mechanical failures at the edit site.
 
-> **Status:** v0.17.0, installable from npm across 18 harnesses. Engine with 260
+> **Status:** v0.18.0, installable from npm across 18 harnesses. Engine with 265
 > rules, findings store, control register, 20 commands, edit hook, installer,
 > docs, and a demo. Benchmarked against 25 real repositories; see
 > [docs/benchmark.md](docs/benchmark.md) and [per-repo reports](docs/benchmarks/README.md) for what that
@@ -168,13 +168,13 @@ prevent.
 | `go` | 19 | text | SQL injection, shell exec, TLS verification, temporary files, XXE, SSRF |
 | `java` | 18 | text | Command execution, SQL concat, XXE parsers, path traversal, LDAP, SSRF |
 | `rust` | 8 | text | Command injection, SQL formatting, insecure temporary files, weak RNG |
-| `ai` | 11 | text | LLM output to execution, unparameterized SQL, RAG interpolation, dangerous MCP tools, indirect prompt injection, hidden unicode |
+| `ai` | 13 | text | LLM output to execution, unparameterized SQL, RAG interpolation, dangerous MCP tools, indirect prompt injection, hidden unicode |
 | `compose` | 5 | yaml | Privileged mode, host network mode, docker socket mounts, root filesystem mounts |
 | `cloudflare` | 4 | text | Plaintext secrets in wrangler, worker SSRF, D1 SQL concatenation, CORS wildcard |
 | `cfn` | 6 | yaml | Public S3 buckets, open security group ingress, wildcard IAM, unencrypted EBS, public RDS, disabled CloudTrail |
 | `helm` | 4 | yaml | Privileged containers, host network namespace, missing resource limits, cluster-admin bindings |
 | `php` | 6 | text | SQL concatenation, object injection via unserialize, shell execution, unescaped Blade XSS |
-| `dotnet` | 4 | text | EF Core SQL concatenation, Process.Start command injection, BinaryFormatter deserialization, weak password hashing |
+| `dotnet` | 7 | text | EF Core SQL concatenation, Process.Start command injection, BinaryFormatter deserialization, weak password hashing |
 
 ## The edit hook
 
@@ -332,7 +332,7 @@ export PATH="$(npm prefix -g)/bin:$PATH"
 Scan pull requests and push findings to GitHub Code Scanning via the composite action:
 
 ```yaml
-- uses: denaes/airtight@v0.17.0
+- uses: denaes/airtight@v0.18.0
   with:
     paths: '.'
     format: 'sarif'

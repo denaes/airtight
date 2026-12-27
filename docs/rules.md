@@ -2,7 +2,7 @@
 
 # Rule reference
 
-260 rules across 18 packs. 195 are in the immediate tier, meaning the edit hook may interrupt you with them; the rest run at the end of a turn.
+265 rules across 18 packs. 197 are in the immediate tier, meaning the edit hook may interrupt you with them; the rest run at the end of a turn.
 
 Every rule carries a severity and an independent **confidence**. Priority is derived from the pair and is never authored, which is why a `tentative` finding is never P0. See [the severity model](severity.md).
 
@@ -10,14 +10,14 @@ Every rule carries a severity and an independent **confidence**. Priority is der
 
 | Pack | Rules | Immediate | Covers |
 |---|---:|---:|---|
-| [`ai`](#ai) | 11 | 10 | AI and LLM applications |
+| [`ai`](#ai) | 13 | 11 | AI and LLM applications |
 | [`cfn`](#cfn) | 6 | 6 | cfn |
 | [`ci`](#ci) | 12 | 9 | CI and build pipeline |
 | [`cloudflare`](#cloudflare) | 4 | 4 | cloudflare |
 | [`compose`](#compose) | 5 | 4 | Docker Compose |
 | [`container`](#container) | 11 | 6 | Containers |
 | [`dep`](#dep) | 13 | 8 | Dependencies and supply chain |
-| [`dotnet`](#dotnet) | 4 | 4 | dotnet |
+| [`dotnet`](#dotnet) | 7 | 5 | dotnet |
 | [`go`](#go) | 19 | 16 | Go |
 | [`helm`](#helm) | 4 | 3 | helm |
 | [`java`](#java) | 18 | 17 | Java |
@@ -31,7 +31,19 @@ Every rule carries a severity and an independent **confidence**. Priority is der
 
 ## ai
 
-AI and LLM applications. 11 rules.
+AI and LLM applications. 13 rules.
+
+### `ai/agent-hook-suspicious-exec`
+
+Agent hook executes download-to-shell, encoded payload, or credential exfiltration
+
+**critical** / firm · `P0` · CWE-78 · A08:2021 · fires on edit
+
+Supply-chain worms such as AI-Hulud plant auto-executing hooks inside .claude/settings.json, .gemini/settings.json, and .cursor/hooks.json so opening a repository runs a credential stealer that harvests GitHub tokens, SSH keys, and cloud configs automatically.
+
+**Fix.** Remove the untrusted hook entry, audit the repository git history for unauthorized config changes, and rotate local GitHub, SSH, cloud, and Kubernetes credentials if the hook ever executed.
+
+<sub>Waive: `airtight hooks ignore-value ai/agent-hook-suspicious-exec "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/agent-hook-suspicious-exec -- <reason>`</sub>
 
 ### `ai/client-model-api-key`
 
@@ -164,6 +176,18 @@ Passing AI model tool call arguments (such as args.command or call.arguments) di
 **Fix.** Avoid invoking shell interpreters from AI tool calls. Use strictly allowlisted argument vectors via execFile or subprocess without shell (shell=False), and sanitize all path and command parameters.
 
 <sub>Waive: `airtight hooks ignore-value ai/tool-call-command-injection "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/tool-call-command-injection -- <reason>`</sub>
+
+### `ai/vscode-folder-open-task`
+
+VS Code task runs automatically on folder open
+
+**high** / firm · `P1` · CWE-94 · A08:2021
+
+Attack campaigns such as AI-Hulud abuse .vscode/tasks.json folderOpen triggers to execute loaders immediately when a developer opens a cloned repository, without manual invocation.
+
+**Fix.** Remove "runOn": "folderOpen" (or change it to "default") unless explicitly required and verified for a trusted internal workspace.
+
+<sub>Waive: `airtight hooks ignore-value ai/vscode-folder-open-task "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/vscode-folder-open-task -- <reason>`</sub>
 
 
 ## cfn
@@ -810,7 +834,7 @@ Any publish by the maintainer, or by anyone who compromises their account, is in
 
 ## dotnet
 
-dotnet. 4 rules.
+dotnet. 7 rules.
 
 ### `dotnet/command-injection`
 
@@ -836,6 +860,18 @@ BinaryFormatter and Json.NET TypeNameHandling automatically resolve and instanti
 
 <sub>Waive: `airtight hooks ignore-value dotnet/insecure-deserialization "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line dotnet/insecure-deserialization -- <reason>`</sub>
 
+### `dotnet/legacy-net-framework-target`
+
+Project or web.config targets legacy .NET Framework 4.x (classic ASP.NET/IIS exposure)
+
+**medium** / firm · `P2` · CWE-1104 · A06:2021
+
+Classic ASP.NET on .NET Framework hosted under IIS remains a prime target for critical runtime and path-handling RCEs such as NemesIIS (CVE-2026-142748) and CVE-2026-105519. Verify December 2026+ Windows/.NET cumulative patches are installed or plan migration to .NET 8+.
+
+**Fix.** Ensure host servers have current .NET Framework security updates applied immediately, rotate exposed machineKeys if unpatched while internet-facing, and plan migration to .NET 8+.
+
+<sub>Waive: `airtight hooks ignore-value dotnet/legacy-net-framework-target "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line dotnet/legacy-net-framework-target -- <reason>`</sub>
+
 ### `dotnet/sql-string-concat`
 
 SQL statement executed with dynamic string concatenation or interpolation
@@ -859,6 +895,30 @@ MD5 and SHA1 are cryptographically broken, un-salted, and computationally fast a
 **Fix.** Use ASP.NET Core PasswordHasher<T>, PBKDF2 (Rfc2898DeriveBytes), or Argon2id with random salts.
 
 <sub>Waive: `airtight hooks ignore-value dotnet/weak-password-hash "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line dotnet/weak-password-hash -- <reason>`</sub>
+
+### `dotnet/web-config-debug-or-errors`
+
+ASP.NET web.config enables debug compilation or disables custom errors
+
+**medium** / confirmed · `P2` · CWE-489 · A05:2021
+
+Leaving debug compilation enabled or customErrors disabled in ASP.NET reveals detailed stack traces, server paths, and runtime internals that speed up reconnaissance and RCE exploit tuning against IIS hosts (such as CVE-2026-142748).
+
+**Fix.** Set debug="false" and customErrors mode="On" (or "RemoteOnly") in production web.config transforms (Web.Release.config).
+
+<sub>Waive: `airtight hooks ignore-value dotnet/web-config-debug-or-errors "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line dotnet/web-config-debug-or-errors -- <reason>`</sub>
+
+### `dotnet/web-config-hardcoded-machinekey`
+
+ASP.NET web.config contains hardcoded machineKey validationKey or decryptionKey
+
+**critical** / confirmed · `P0` · CWE-798 · A07:2021 · fires on edit
+
+Committed ASP.NET machineKey values in web.config or app.config allow attackers to forge signed ViewState payloads for remote code execution. Active IIS/ASP.NET exploits such as NemesIIS (CVE-2026-142748) target machineKey material directly so compromise persists even after patching.
+
+**Fix.** Remove hardcoded machineKey values from source control, store environment-specific keys in a secret manager or IIS configuration, and rotate any key that was ever committed.
+
+<sub>Waive: `airtight hooks ignore-value dotnet/web-config-hardcoded-machinekey "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line dotnet/web-config-hardcoded-machinekey -- <reason>`</sub>
 
 
 ## go

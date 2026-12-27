@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "beforeSubmitPrompt": [
+      {
+        "command": "python3 scripts/lint.py"
+      }
+    ]
+  }
+}

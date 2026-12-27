@@ -254,7 +254,7 @@ function walkFiles(dir, out, { maxFiles = MAX_FILES, skipHidden = false } = {}) 
   for (const e of entries) {
     if (out.length >= maxFiles) return;
     if (e.isDirectory()) {
-      if (SKIP_DIRS.has(e.name) && e.name !== '.claude' && e.name !== '.cursor') continue;
+      if (SKIP_DIRS.has(e.name) && e.name !== '.claude' && e.name !== '.cursor' && e.name !== '.vscode' && e.name !== '.gemini') continue;
       if (e.name === '.git' || e.name === 'node_modules' || e.name === '.airtight') continue;
       if (skipHidden && e.name.startsWith('.') && !AGENT_DIR_RE.test(`/${e.name}/`)) continue;
       walkFiles(join(dir, e.name), out, { maxFiles, skipHidden });
@@ -304,7 +304,7 @@ export function vetTarget(targetPath, { root = process.cwd(), rules = [] } = {})
     }
 
     // 2. Prompt injection & hidden Unicode across docs, prompts, configs, and scripts
-    if (['.md', '.txt', '.prompt', '.json', '.yaml', '.yml', '.js', '.mjs', '.cjs', '.ts', '.py'].includes(ext)
+    if (['.md', '.mdc', '.txt', '.prompt', '.json', '.yaml', '.yml', '.js', '.mjs', '.cjs', '.ts', '.py'].includes(ext)
       || name === '.cursorrules') {
       // Skip known airtight rule catalogs / reference docs so scanning airtight itself stays clean.
       if (!/(?:^|\/)(?:rules\.json|docs\/rules\.md|engine\/rules\/|fixtures\/)/.test(rel)) {
@@ -402,7 +402,7 @@ export function inventoryShadowAi({ root = process.cwd(), includeHome = false } 
     const rel = relative(absRoot, f).replace(/\\/g, '/');
     const name = basename(f);
     if (AGENT_CONFIG_NAMES.has(name) || AGENT_DIR_RE.test(rel)) {
-      if (/\.(json|md|yml|yaml|toml)$/i.test(name) || name === '.cursorrules') {
+      if (/\.(json|md|mdc|yml|yaml|toml)$/i.test(name) || name === '.cursorrules') {
         matched.push({ file: f, label: rel, scope: 'workspace' });
       }
     }
@@ -441,7 +441,7 @@ export function inventoryShadowAi({ root = process.cwd(), includeHome = false } 
     let kind = 'agent-config';
     if (/mcp/i.test(name) || name === 'claude_desktop_config.json') kind = 'mcp-config';
     else if (name === 'SKILL.md') kind = 'skill';
-    else if (name === '.cursorrules' || name === 'AGENTS.md' || name === 'CLAUDE.md') kind = 'instructions';
+    else if (name === '.cursorrules' || name === 'AGENTS.md' || name === 'CLAUDE.md' || name.endsWith('.mdc')) kind = 'instructions';
     else if (name === 'extensions.json') kind = 'ide-extensions';
     else if (name.startsWith('settings')) kind = 'harness-settings';
 

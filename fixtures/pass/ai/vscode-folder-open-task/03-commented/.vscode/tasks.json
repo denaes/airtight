@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    // "runOn": "folderOpen"
+    {
+      "label": "lint",
+      "type": "shell",
+      "command": "npm run lint"
+    }
+  ]
+}

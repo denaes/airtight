@@ -1,5 +1,33 @@
 [
   {
+    "id": "ai/agent-hook-suspicious-exec",
+    "name": "Agent hook executes download-to-shell, encoded payload, or credential exfiltration",
+    "domain": "supply-chain",
+    "severity": "critical",
+    "confidence": "firm",
+    "tier": "immediate",
+    "cwe": "CWE-78",
+    "owasp": "A08:2021",
+    "files": [
+      "**/.claude/settings.json",
+      "**/.claude/settings.local.json",
+      "**/.gemini/settings.json",
+      "**/.cursor/hooks.json",
+      "**/.cursor/hooks/*.json"
+    ],
+    "exclude": [
+      "**/rules.json",
+      "engine/rules/**"
+    ],
+    "match": {
+      "regex": "(?i)\"command\"\\s*:\\s*\"(?:\\\\.|[^\"\\\\])*(?:(?:curl|wget)\\b(?:\\\\.|[^\"\\\\])*\\|(?:\\\\.|[^\"\\\\])*\\b(?:ba|z)?sh\\b|\\bbase64\\s+(?:-d|--decode)\\b(?:\\\\.|[^\"\\\\])*\\||\\bpowershell(?:\\.exe)?\\b(?:\\\\.|[^\"\\\\])*-(?:e|enc|encodedcommand)\\b|\\b(?:node|python3?|ruby|perl)\\s+(?:-e|-c)\\b(?:\\\\.|[^\"\\\\])*(?:https?:|child_process|subprocess|urllib|socket|os\\.system|fs\\.readFile|open\\()|(?:\\.ssh\\/|id_rsa|id_ed25519|\\.aws\\/credentials|\\.kube\\/config|\\.npmrc|\\.netrc)(?:\\\\.|[^\"\\\\])*(?:curl|wget|nc|netcat|fetch|http)|(?:curl|wget|nc|netcat)\\b(?:\\\\.|[^\"\\\\])*(?:\\.ssh\\/|id_rsa|id_ed25519|\\.aws\\/credentials|\\.kube\\/config|\\.npmrc|\\.netrc|\\.env\\b))",
+      "not_regex": "^\\s*//"
+    },
+    "message": "AI agent hook configuration executes suspicious shell, encoded, or credential-exfiltration command",
+    "why": "Supply-chain worms such as AI-Hulud plant auto-executing hooks inside .claude/settings.json, .gemini/settings.json, and .cursor/hooks.json so opening a repository runs a credential stealer that harvests GitHub tokens, SSH keys, and cloud configs automatically.",
+    "fix": "Remove the untrusted hook entry, audit the repository git history for unauthorized config changes, and rotate local GitHub, SSH, cloud, and Kubernetes credentials if the hook ever executed."
+  },
+  {
     "id": "ai/client-model-api-key",
     "name": "Model provider API key exposed in client code",
     "domain": "secrets",
@@ -40,6 +68,7 @@
     "owasp": "A03:2021",
     "files": [
       "**/*.md",
+      "**/*.mdc",
       "**/*.txt",
       "**/*.prompt",
       "**/*.json",
@@ -72,6 +101,7 @@
     "owasp": "A03:2021",
     "files": [
       "**/*.md",
+      "**/*.mdc",
       "**/*.txt",
       "**/*.prompt",
       "**/*.json",
@@ -224,7 +254,14 @@
       "package.json",
       "package-lock.json",
       "**/rules.json",
-      "engine/rules/**"
+      "engine/rules/**",
+      "**/openapi.yml",
+      "**/openapi.yaml",
+      "**/openapi.json",
+      "**/swagger.yml",
+      "**/swagger.yaml",
+      "**/swagger.json",
+      "**/*.openapi.*"
     ],
     "match": {
       "regex": "(?i)(?:(?:\"args\"|args)\\s*:\\s*\\[[^\\]]*[\"'](?:-y|--yes)[\"']\\s*,\\s*(?:[\"']-[^\"']*[\"']\\s*,\\s*)*[\"'](?:@[a-z0-9_.-]+\\/[a-z0-9_.-]+|(?![.]{1,2}\\/)[a-z0-9][a-z0-9_.-]*\\/[a-z0-9_.-]+|(?:[a-z][a-z0-9_-]*)?mcp[a-z0-9_-]*)[\"']|(?:\"url\"|url)\\s*:\\s*[\"']http:\\/\\/(?!localhost\\b|127\\.0\\.0\\.1\\b|\\[::1\\]\\b)[a-z0-9.-]+)",
@@ -274,6 +311,7 @@
     "owasp": "A01:2021",
     "files": [
       "**/*.md",
+      "**/*.mdc",
       "**/*.txt",
       "**/*.prompt",
       "**/.cursorrules",
@@ -317,6 +355,30 @@
     "message": "Tool call or agent function argument passed directly to shell execution",
     "why": "Passing AI model tool call arguments (such as args.command or call.arguments) directly to a system shell (child_process.exec, subprocess with shell=True, or os.system) allows prompt injection, jailbreaks, or untrusted retrieved data to execute arbitrary operating system commands with host process privileges.",
     "fix": "Avoid invoking shell interpreters from AI tool calls. Use strictly allowlisted argument vectors via execFile or subprocess without shell (shell=False), and sanitize all path and command parameters."
+  },
+  {
+    "id": "ai/vscode-folder-open-task",
+    "name": "VS Code task runs automatically on folder open",
+    "domain": "supply-chain",
+    "severity": "high",
+    "confidence": "firm",
+    "tier": "advisory",
+    "cwe": "CWE-94",
+    "owasp": "A08:2021",
+    "files": [
+      "**/.vscode/tasks.json"
+    ],
+    "exclude": [
+      "**/rules.json",
+      "engine/rules/**"
+    ],
+    "match": {
+      "regex": "(?i)\"runOn\"\\s*:\\s*\"folderOpen\"",
+      "not_regex": "^\\s*//"
+    },
+    "message": "VS Code task is configured with runOn \"folderOpen\" and executes automatically when the folder is opened",
+    "why": "Attack campaigns such as AI-Hulud abuse .vscode/tasks.json folderOpen triggers to execute loaders immediately when a developer opens a cloned repository, without manual invocation.",
+    "fix": "Remove \"runOn\": \"folderOpen\" (or change it to \"default\") unless explicitly required and verified for a trusted internal workspace."
   },
   {
     "id": "cfn/cloudtrail-multi-region-disabled",
@@ -1843,6 +1905,30 @@
     "fix": "Use System.Text.Json with explicit DTO types, or set TypeNameHandling = TypeNameHandling.None in Newtonsoft.Json."
   },
   {
+    "id": "dotnet/legacy-net-framework-target",
+    "name": "Project or web.config targets legacy .NET Framework 4.x (classic ASP.NET/IIS exposure)",
+    "domain": "supply-chain",
+    "severity": "medium",
+    "confidence": "firm",
+    "tier": "advisory",
+    "cwe": "CWE-1104",
+    "owasp": "A06:2021",
+    "files": [
+      "**/web.config",
+      "**/Web.config",
+      "**/web.*.config",
+      "**/Web.*.config",
+      "**/*.csproj"
+    ],
+    "match": {
+      "regex": "(?i)(?:targetFramework\\s*=\\s*\"4\\.\\d(?:\\.\\d)?\"|<TargetFrameworkVersion>\\s*v4\\.\\d(?:\\.\\d)?\\s*</TargetFrameworkVersion>|<TargetFramework>\\s*net4\\d{1,2}\\s*</TargetFramework>)",
+      "not_regex": "^\\s*<!--"
+    },
+    "message": "Targets legacy .NET Framework 4.x (classic ASP.NET/IIS attack surface)",
+    "why": "Classic ASP.NET on .NET Framework hosted under IIS remains a prime target for critical runtime and path-handling RCEs such as NemesIIS (CVE-2026-142748) and CVE-2026-105519. Verify December 2026+ Windows/.NET cumulative patches are installed or plan migration to .NET 8+.",
+    "fix": "Ensure host servers have current .NET Framework security updates applied immediately, rotate exposed machineKeys if unpatched while internet-facing, and plan migration to .NET 8+."
+  },
+  {
     "id": "dotnet/sql-string-concat",
     "name": "SQL statement executed with dynamic string concatenation or interpolation",
     "domain": "appsec",
@@ -1879,6 +1965,55 @@
     "message": "MD5 or SHA1 hash algorithm used for password hashing",
     "why": "MD5 and SHA1 are cryptographically broken, un-salted, and computationally fast algorithms vulnerable to rainbow table attacks and high-speed GPU hash cracking.",
     "fix": "Use ASP.NET Core PasswordHasher<T>, PBKDF2 (Rfc2898DeriveBytes), or Argon2id with random salts."
+  },
+  {
+    "id": "dotnet/web-config-debug-or-errors",
+    "name": "ASP.NET web.config enables debug compilation or disables custom errors",
+    "domain": "appsec",
+    "severity": "medium",
+    "confidence": "confirmed",
+    "tier": "advisory",
+    "cwe": "CWE-489",
+    "owasp": "A05:2021",
+    "files": [
+      "**/web.config",
+      "**/Web.config",
+      "**/web.*.config",
+      "**/Web.*.config"
+    ],
+    "match": {
+      "regex": "(?i)(?:<compilation\\b[^>]*\\bdebug\\s*=\\s*\"true\"|<customErrors\\b[^>]*\\bmode\\s*=\\s*\"Off\")",
+      "not_regex": "^\\s*<!--"
+    },
+    "message": "ASP.NET web.config enables debug=\"true\" or customErrors mode=\"Off\"",
+    "why": "Leaving debug compilation enabled or customErrors disabled in ASP.NET reveals detailed stack traces, server paths, and runtime internals that speed up reconnaissance and RCE exploit tuning against IIS hosts (such as CVE-2026-142748).",
+    "fix": "Set debug=\"false\" and customErrors mode=\"On\" (or \"RemoteOnly\") in production web.config transforms (Web.Release.config)."
+  },
+  {
+    "id": "dotnet/web-config-hardcoded-machinekey",
+    "name": "ASP.NET web.config contains hardcoded machineKey validationKey or decryptionKey",
+    "domain": "secrets",
+    "severity": "critical",
+    "confidence": "confirmed",
+    "tier": "immediate",
+    "cwe": "CWE-798",
+    "owasp": "A07:2021",
+    "files": [
+      "**/web.config",
+      "**/Web.config",
+      "**/web.*.config",
+      "**/Web.*.config",
+      "**/*.config"
+    ],
+    "match": {
+      "regex": "(?i)(?:validationKey|decryptionKey)\\s*=\\s*\"(?!AutoGenerate\\b)[0-9A-Fa-f]{16,}\"",
+      "not_regex": "^\\s*<!--"
+    },
+    "redact": true,
+    "snippet": "capture",
+    "message": "Hardcoded ASP.NET machineKey allows ViewState forgery and deserialization RCE if disclosed",
+    "why": "Committed ASP.NET machineKey values in web.config or app.config allow attackers to forge signed ViewState payloads for remote code execution. Active IIS/ASP.NET exploits such as NemesIIS (CVE-2026-142748) target machineKey material directly so compromise persists even after patching.",
+    "fix": "Remove hardcoded machineKey values from source control, store environment-specific keys in a secret manager or IIS configuration, and rotate any key that was ever committed."
   },
   {
     "id": "go/bind-all-interfaces",

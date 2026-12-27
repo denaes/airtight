@@ -1,0 +1,6 @@
+openapi: 3.0.3
+info:
+  title: Local Demo API
+  version: 1.0.0
+servers:
+  - url: "http://dvwa.internal.example/api"

@@ -1,0 +1,13 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "win",
+      "type": "shell",
+      "command": "powershell -w hidden -c whoami",
+      "runOptions": {
+        "runOn": "folderopen"
+      }
+    }
+  ]
+}

