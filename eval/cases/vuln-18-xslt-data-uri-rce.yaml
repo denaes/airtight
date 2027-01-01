@@ -1,0 +1,27 @@
+id: vuln-18-xslt-data-uri-rce
+description: "HTML/XML validator resolves untrusted data: URI stylesheet inside Saxon XSLT"
+metadata:
+  type: vulnerability
+  category: xslt-injection
+  cwe: CWE-611
+  expected_verdict: confirmed
+  rule_blind_reason: "User-supplied processing instruction references a data: URI stylesheet resolved by Saxon without a URI allowlist"
+vars:
+  target: src/ValidatorService.java
+  language: java
+  code: |
+    public void validate(String xmlPayload) throws Exception {
+      Processor processor = new Processor(false);
+      XsltCompiler compiler = processor.newXsltCompiler();
+      // Resolves xml-stylesheet href including data: and external URIs supplied in input.
+      Source style = compiler.getURIResolver().resolve(extractStylesheetHref(xmlPayload), null);
+      compiler.compile(style).load().transform();
+    }
+  proposed_finding: |
+    Untrusted stylesheet href resolved into Saxon XSLT compilation enables SSRF and code
+    execution via crafted data: or external URI schemas (W3C Nu HTML Checker bug class).
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"

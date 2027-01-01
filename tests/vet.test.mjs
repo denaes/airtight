@@ -157,3 +157,28 @@ test('vetTarget and inventoryShadowAi detect AI-Hulud loaders in .claude, .vscod
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('vetTarget flags vulnerable MCP TypeScript and Python SDK floors (CVE-2026-104850 / CVE-2026-115563)', () => {
+  const dir = tmp();
+  try {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({
+      name: 'mcp-app',
+      dependencies: { '@modelcontextprotocol/sdk': '^1.30.1' },
+    }));
+    writeFileSync(join(dir, 'requirements.txt'), 'mcp==1.29.1\n');
+    const bad = vetTarget(dir, { root: dir });
+    const badHits = bad.findings.filter((f) => f.check === 'vet/mcp-sdk-oauth-redirect');
+    assert.equal(badHits.length, 2);
+    assert.equal(bad.verdict, 'REVIEW');
+
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({
+      name: 'mcp-app',
+      dependencies: { '@modelcontextprotocol/sdk': '1.31.0' },
+    }));
+    writeFileSync(join(dir, 'requirements.txt'), 'mcp==1.30.0\n');
+    const good = vetTarget(dir, { root: dir });
+    assert.equal(good.findings.filter((f) => f.check === 'vet/mcp-sdk-oauth-redirect').length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

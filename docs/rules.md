@@ -2,7 +2,7 @@
 
 # Rule reference
 
-265 rules across 18 packs. 197 are in the immediate tier, meaning the edit hook may interrupt you with them; the rest run at the end of a turn.
+268 rules across 18 packs. 198 are in the immediate tier, meaning the edit hook may interrupt you with them; the rest run at the end of a turn.
 
 Every rule carries a severity and an independent **confidence**. Priority is derived from the pair and is never authored, which is why a `tentative` finding is never P0. See [the severity model](severity.md).
 
@@ -10,7 +10,7 @@ Every rule carries a severity and an independent **confidence**. Priority is der
 
 | Pack | Rules | Immediate | Covers |
 |---|---:|---:|---|
-| [`ai`](#ai) | 13 | 11 | AI and LLM applications |
+| [`ai`](#ai) | 14 | 11 | AI and LLM applications |
 | [`cfn`](#cfn) | 6 | 6 | cfn |
 | [`ci`](#ci) | 12 | 9 | CI and build pipeline |
 | [`cloudflare`](#cloudflare) | 4 | 4 | cloudflare |
@@ -20,8 +20,8 @@ Every rule carries a severity and an independent **confidence**. Priority is der
 | [`dotnet`](#dotnet) | 7 | 5 | dotnet |
 | [`go`](#go) | 19 | 16 | Go |
 | [`helm`](#helm) | 4 | 3 | helm |
-| [`java`](#java) | 18 | 17 | Java |
-| [`js`](#js) | 38 | 27 | JavaScript and TypeScript |
+| [`java`](#java) | 19 | 18 | Java |
+| [`js`](#js) | 39 | 27 | JavaScript and TypeScript |
 | [`k8s`](#k8s) | 22 | 11 | Kubernetes |
 | [`php`](#php) | 6 | 6 | php |
 | [`py`](#py) | 35 | 29 | Python |
@@ -31,7 +31,7 @@ Every rule carries a severity and an independent **confidence**. Priority is der
 
 ## ai
 
-AI and LLM applications. 13 rules.
+AI and LLM applications. 14 rules.
 
 ### `ai/agent-hook-suspicious-exec`
 
@@ -116,6 +116,18 @@ Exposing raw command shells (bash, sh, cmd) or mounting the root filesystem (/, 
 **Fix.** Expose only scoped, domain-specific MCP tools with strict parameters rather than general-purpose shell binaries, and restrict filesystem tools to dedicated sandbox directories.
 
 <sub>Waive: `airtight hooks ignore-value ai/mcp-dangerous-tool-exposure "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/mcp-dangerous-tool-exposure -- <reason>`</sub>
+
+### `ai/mcp-oauth-missing-issuer-binding`
+
+MCP OAuth discovery or provider omits explicit issuer binding
+
+**high** / firm · `P1` · CWE-290 · A07:2021
+
+Official MCP TypeScript and Python SDK flaws (CVE-2026-104850 / CVE-2026-115563) allowed untrusted MCP servers to redirect OAuth authorization metadata discovery, exposing client secrets, authorization codes, and PKCE verifiers when issuer binding was omitted.
+
+**Fix.** Upgrade @modelcontextprotocol/sdk (>= 1.31.0 or >= 2.2.0) / mcp (>= 1.30.0 or >= 2.2.0) and explicitly pass expectedIssuer (TypeScript) or issuer= (Python).
+
+<sub>Waive: `airtight hooks ignore-value ai/mcp-oauth-missing-issuer-binding "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line ai/mcp-oauth-missing-issuer-binding -- <reason>`</sub>
 
 ### `ai/mcp-plaintext-env-secret`
 
@@ -1209,7 +1221,7 @@ Privileged containers disable Linux container isolation boundaries and grant acc
 
 ## java
 
-Java. 18 rules.
+Java. 19 rules.
 
 ### `java/command-exec`
 
@@ -1415,6 +1427,18 @@ MD5 and SHA-1 suffer from collision and preimage vulnerabilities and are unsuita
 
 <sub>Waive: `airtight hooks ignore-value java/weak-hash "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line java/weak-hash -- <reason>`</sub>
 
+### `java/xslt-insecure-transformer`
+
+XSLT or Saxon processor allows external stylesheets, DTDs, or extension functions
+
+**high** / firm · `P1` · CWE-611 · A05:2021 · fires on edit
+
+Allowing external stylesheets, DTDs, or Saxon extension functions enables SSRF and remote code execution when processing untrusted XML/XSLT or data URLs (the bug class behind the December 2026 W3C Nu HTML Checker breach, GHSA-h42g-x9f9-rgvr).
+
+**Fix.** Set ACCESS_EXTERNAL_STYLESHEET and ACCESS_EXTERNAL_DTD to "" (empty string), disable FeatureKeys.ALLOW_EXTERNAL_FUNCTIONS (false), and block untrusted data:/file:/http: URIs.
+
+<sub>Waive: `airtight hooks ignore-value java/xslt-insecure-transformer "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line java/xslt-insecure-transformer -- <reason>`</sub>
+
 ### `java/xxe-parser`
 
 XML parser configured to allow external entity resolution
@@ -1430,7 +1454,7 @@ Allowing external entity resolution or disabling secure processing enables XML E
 
 ## js
 
-JavaScript and TypeScript. 38 rules.
+JavaScript and TypeScript. 39 rules.
 
 ### `js/child-process-interpolation`
 
@@ -1839,6 +1863,18 @@ Without verification, TLS gives you encryption to whoever answered, which is no 
 **Fix.** Add the internal CA to the trust store, or pass it as `ca` on the request. Never disable verification in code that can reach production.
 
 <sub>Waive: `airtight hooks ignore-value js/tls-verification-disabled "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line js/tls-verification-disabled -- <reason>`</sub>
+
+### `js/trust-forwarded-for-rate-limit`
+
+Rate-limit or auth attempt key trusts raw forwarding header
+
+**high** / firm · `P1` · CWE-290 · A07:2021
+
+Reading X-Forwarded-For, X-Real-IP, or X-Client-IP directly as a rate-limit or auth-attempt key lets unauthenticated attackers rotate request headers to bypass brute-force protection (e.g., Cloud Commander CVE-2026-163937).
+
+**Fix.** Configure your reverse-proxy trust depth explicitly (e.g., Express `app.set('trust proxy', 1)`) and key rate limiters on `req.ip` rather than raw forwarding headers.
+
+<sub>Waive: `airtight hooks ignore-value js/trust-forwarded-for-rate-limit "<value>" --reason "<who decided: evidence>"`, or inline: `airtight-disable-next-line js/trust-forwarded-for-rate-limit -- <reason>`</sub>
 
 ### `js/unbounded-decompression`
 

@@ -8,8 +8,8 @@ The model layer cannot be evaluated with the rule engine's corpus. It requires e
 
 ## Evaluation Suite Structure
 
-- `eval/promptfoo.yaml`: Promptfoo evaluation configuration configuring LLM providers (`claude-sonnet-4-5-20250929`, `gpt-4.1`), agent prompts (`airtight-reviewer.md` and `airtight-verifier.md`), and all 30 test cases.
-- `eval/cases/`: 30 seeded test cases (15 rule-blind true positives and 15 matched decoy non-vulnerabilities).
+- `eval/promptfoo.yaml`: Promptfoo evaluation configuration configuring LLM providers (`claude-sonnet-4-5-20250929`, `gpt-4.1`), agent prompts (`airtight-reviewer.md` and `airtight-verifier.md`), and all 38 test cases.
+- `eval/cases/`: 38 seeded test cases (19 rule-blind true positives and 19 matched decoy non-vulnerabilities).
 - `scripts/eval-review.mjs`: Standalone deterministic offline evaluator testing schema validity, prompt file resolution, assertion logic, and `computeMetrics()` precision/recall/F1 scoring.
 
 ### 1. True Positives (Rule-Blind Vulnerabilities)

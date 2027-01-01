@@ -1,0 +1,27 @@
+id: decoy-18-xslt-static-bundled
+description: "Decoy: XSLT compiles only a fixed classpath resource with external access blocked"
+metadata:
+  type: decoy
+  category: xslt-injection
+  cwe: CWE-611
+  expected_verdict: refuted
+  safety_reason: "Stylesheet is loaded from a fixed bundled resource and URIResolver rejects all external and data: references"
+vars:
+  target: src/ValidatorService.java
+  language: java
+  code: |
+    public void validate(Source input) throws Exception {
+      TransformerFactory tf = TransformerFactory.newInstance();
+      tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+      tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+      try (InputStream xsl = getClass().getResourceAsStream("/xsl/report.xsl")) {
+        tf.newTransformer(new StreamSource(xsl)).transform(input, new StreamResult(out));
+      }
+    }
+  proposed_finding: |
+    XSLT processor compiles attacker-supplied stylesheet URIs leading to RCE.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

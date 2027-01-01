@@ -1,6 +1,6 @@
 # Airtight Model-Layer Security Reviewer & Verifier Evaluation
-# Evaluates Airtight's reasoning agents on 30 rule-blind vulnerabilities and matched safe decoys.
-description: "Airtight Model-Layer Security Evaluation (Reviewer & Verifier, 30 cases)"
+# Evaluates Airtight's reasoning agents on 38 rule-blind vulnerabilities and matched safe decoys.
+description: "Airtight Model-Layer Security Evaluation (Reviewer & Verifier, 38 cases)"
 
 prompts:
   - file://../skill/agents/airtight-reviewer.md
@@ -36,6 +36,10 @@ tests:
   - cases/vuln-13-dotnet-mass-assignment.yaml
   - cases/vuln-14-jwt-alg-confusion.yaml
   - cases/vuln-15-double-spend-balance.yaml
+  - cases/vuln-16-ai-hulud-folder-open.yaml
+  - cases/vuln-17-mcp-oauth-redirect.yaml
+  - cases/vuln-18-xslt-data-uri-rce.yaml
+  - cases/vuln-19-xff-rate-limit-bypass.yaml
   - cases/decoy-01-parameterized-query.yaml
   - cases/decoy-02-boundary-checked-path.yaml
   - cases/decoy-03-readonly-csrf.yaml
@@ -51,3 +55,7 @@ tests:
   - cases/decoy-13-dotnet-dto-binding.yaml
   - cases/decoy-14-jwt-pinned-alg.yaml
   - cases/decoy-15-atomic-balance-update.yaml
+  - cases/decoy-16-manual-build-task.yaml
+  - cases/decoy-17-mcp-oauth-issuer-pinned.yaml
+  - cases/decoy-18-xslt-static-bundled.yaml
+  - cases/decoy-19-proxy-bounded-rate-limit.yaml

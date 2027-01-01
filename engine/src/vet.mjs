@@ -209,6 +209,57 @@ function inspectMcpObject(obj, relFile, findings, servers) {
   }
 }
 
+function parseSimpleSemver(spec) {
+  const m = String(spec || '').trim().match(/^[~^=v]*(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
+}
+
+function cmpSemver(a, b) {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+function isVulnerableMcpSdk(name, spec) {
+  const v = parseSimpleSemver(spec);
+  if (!v) return null;
+  if (name === '@modelcontextprotocol/sdk' || name === '@modelcontextprotocol/client') {
+    const inV1 = cmpSemver(v, [1, 12, 0]) >= 0 && cmpSemver(v, [1, 31, 0]) < 0;
+    const inV2 = cmpSemver(v, [2, 0, 0]) >= 0 && cmpSemver(v, [2, 2, 0]) < 0;
+    if (inV1 || inV2) return { cve: 'CVE-2026-104850', fixed: inV2 ? '2.2.0' : '1.31.0' };
+  }
+  if (name === 'mcp') {
+    const inV1 = cmpSemver(v, [1, 9, 1]) >= 0 && cmpSemver(v, [1, 30, 0]) < 0;
+    const inV2 = cmpSemver(v, [2, 0, 0]) >= 0 && cmpSemver(v, [2, 2, 0]) < 0;
+    if (inV1 || inV2) return { cve: 'CVE-2026-115563', fixed: inV2 ? '2.2.0' : '1.30.0' };
+  }
+  return null;
+}
+
+function inspectRequirementsTxt(text, relFile, findings) {
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const clean = lines[i].replace(/#.*$/, '').trim();
+    const m = clean.match(/^mcp\s*(?:==|~=|>=|<=)\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)/i);
+    if (!m) continue;
+    const vuln = isVulnerableMcpSdk('mcp', m[1]);
+    if (vuln) {
+      findings.push({
+        source: 'vet',
+        check: 'vet/mcp-sdk-oauth-redirect',
+        severity: 'high',
+        cwe: 'CWE-290',
+        file: relFile,
+        line: i + 1,
+        message: `Python MCP SDK "${m[1]}" is vulnerable to OAuth authorization server metadata redirect (${vuln.cve})`,
+        fix: `Upgrade mcp to >= ${vuln.fixed} and explicitly bind issuer= on OAuth clients.`,
+      });
+    }
+  }
+}
+
 function inspectPackageJson(obj, relFile, findings) {
   const scripts = obj?.scripts && typeof obj.scripts === 'object' ? obj.scripts : {};
   for (const hook of ['preinstall', 'install', 'postinstall', 'prepare']) {
@@ -241,6 +292,19 @@ function inspectPackageJson(obj, relFile, findings) {
           line: 1,
           message: `Dependency "${dep}" uses floating/mutable spec "${v}"`,
           fix: 'Pin to an exact version or full 40-char commit SHA before enabling.',
+        });
+      }
+      const sdkVuln = isVulnerableMcpSdk(dep, v);
+      if (sdkVuln) {
+        findings.push({
+          source: 'vet',
+          check: 'vet/mcp-sdk-oauth-redirect',
+          severity: 'high',
+          cwe: 'CWE-290',
+          file: relFile,
+          line: 1,
+          message: `Dependency "${dep}@${v}" is vulnerable to OAuth authorization server metadata redirect (${sdkVuln.cve})`,
+          fix: `Upgrade ${dep} to >= ${sdkVuln.fixed} and explicitly pass expectedIssuer on OAuth clients.`,
         });
       }
     }
@@ -292,7 +356,7 @@ export function vetTarget(targetPath, { root = process.cwd(), rules = [] } = {})
     const name = basename(f);
     const ext = extname(name).toLowerCase();
 
-    // 1. JSON configs (MCP servers, package.json)
+    // 1. JSON configs (MCP servers, package.json) and Python requirements
     if (ext === '.json') {
       const parsed = tryJson(raw);
       if (parsed && typeof parsed === 'object') {
@@ -301,6 +365,8 @@ export function vetTarget(targetPath, { root = process.cwd(), rules = [] } = {})
           inspectMcpObject(parsed, rel, findings, servers);
         }
       }
+    } else if (/^requirements(?:[-_].+)?\.txt$/i.test(name)) {
+      inspectRequirementsTxt(raw, rel, findings);
     }
 
     // 2. Prompt injection & hidden Unicode across docs, prompts, configs, and scripts

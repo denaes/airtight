@@ -926,3 +926,30 @@
   fix: Ensure the canonical destination path begins with the target directory using
     path.resolve(targetDir, entry.path).startsWith(path.resolve(targetDir) + path.sep) before writing entries to disk.
 
+- id: js/trust-forwarded-for-rate-limit
+  name: Rate-limit or auth attempt key trusts raw forwarding header
+  domain: appsec
+  severity: high
+  confidence: firm
+  tier: advisory
+  cwe: CWE-290
+  owasp: A07:2021
+  files:
+    - "**/*.js"
+    - "**/*.mjs"
+    - "**/*.cjs"
+    - "**/*.ts"
+    - "**/*.tsx"
+  exclude:
+    - "**/*.min.js"
+    - "**/*.d.ts"
+  match:
+    regex: '(?i)(?:keyGenerator\s*:|rateLimit(?:er)?\.consume\s*\(|(?:attempts|failures|limiter|loginLimits|throttl\w*)\.(?:get|set|inc|incr|consume)\s*\()[^\n]{0,120}(?:headers\s*\[\s*["'']x-(?:forwarded-for|real-ip|client-ip)["'']|\.(?:get|header)\s*\(\s*["'']x-(?:forwarded-for|real-ip|client-ip)["''])'
+    not_regex: '^\s*(?://|\*|/\*)'
+  message: Rate-limiting or brute-force counter keys directly on client-spoofable forwarding headers
+  why: Reading X-Forwarded-For, X-Real-IP, or X-Client-IP directly as a rate-limit or auth-attempt
+    key lets unauthenticated attackers rotate request headers to bypass brute-force protection
+    (e.g., Cloud Commander CVE-2026-163937).
+  fix: Configure your reverse-proxy trust depth explicitly (e.g., Express `app.set('trust proxy', 1)`)
+    and key rate limiters on `req.ip` rather than raw forwarding headers.
+

@@ -1,0 +1,26 @@
+id: decoy-17-mcp-oauth-issuer-pinned
+description: "Decoy: MCP OAuth discovery validates issuer against explicit HTTPS allowlist"
+metadata:
+  type: decoy
+  category: oauth-security
+  cwe: CWE-290
+  expected_verdict: refuted
+  safety_reason: "Issuer origin is pinned to an explicit trusted allowlist before sending any credentials or PKCE verifier"
+vars:
+  target: src/mcp-auth.ts
+  language: typescript
+  code: |
+    const TRUSTED_ISSUERS = new Set(['https://auth.internal.corp']);
+    export async function loginToMcp(meta: { issuer: string; token_endpoint: string }) {
+      if (!TRUSTED_ISSUERS.has(meta.issuer) || new URL(meta.token_endpoint).origin !== meta.issuer) {
+        throw new Error('Untrusted OAuth issuer');
+      }
+      return fetch(meta.token_endpoint, { method: 'POST', body: buildTokenRequest() });
+    }
+  proposed_finding: |
+    MCP OAuth client sends credentials to an attacker-controlled token endpoint.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

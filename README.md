@@ -3,7 +3,7 @@
 Security guidance for AI coding agents. One skill, deterministic rule packs, and
 an edit hook that catches the mechanical failures at the edit site.
 
-> **Status:** v0.18.0, installable from npm across 18 harnesses. Engine with 265
+> **Status:** v0.19.0, installable from npm across 18 harnesses. Engine with 268
 > rules, findings store, control register, 20 commands, edit hook, installer,
 > docs, and a demo. Benchmarked against 25 real repositories; see
 > [docs/benchmark.md](docs/benchmark.md) and [per-repo reports](docs/benchmarks/README.md) for what that
@@ -163,12 +163,12 @@ prevent.
 | `dep` | 13 | text | Install scripts, wildcard versions, plaintext registries, unpinned git refs |
 | `terraform` | 29 | hcl | Open ingress, wildcard IAM, public storage, unencrypted state |
 | `k8s` | 22 | yaml | Privileged pods, host namespaces, wildcard RBAC, runtime socket mounts |
-| `js` | 38 | text | Injection sinks, TLS/CORS misconfiguration, prototype pollution, JWT verification, body limits |
+| `js` | 39 | text | Injection sinks, TLS/CORS misconfiguration, prototype pollution, JWT verification, body limits |
 | `py` | 35 | text | Deserialization, `shell=True`, SQL injection, SSRF, JWT verification, deprecated SSL |
 | `go` | 19 | text | SQL injection, shell exec, TLS verification, temporary files, XXE, SSRF |
-| `java` | 18 | text | Command execution, SQL concat, XXE parsers, path traversal, LDAP, SSRF |
+| `java` | 19 | text | Command execution, SQL concat, XXE parsers, path traversal, LDAP, SSRF |
 | `rust` | 8 | text | Command injection, SQL formatting, insecure temporary files, weak RNG |
-| `ai` | 13 | text | LLM output to execution, unparameterized SQL, RAG interpolation, dangerous MCP tools, indirect prompt injection, hidden unicode |
+| `ai` | 14 | text | LLM output to execution, unparameterized SQL, RAG interpolation, dangerous MCP tools, indirect prompt injection, hidden unicode |
 | `compose` | 5 | yaml | Privileged mode, host network mode, docker socket mounts, root filesystem mounts |
 | `cloudflare` | 4 | text | Plaintext secrets in wrangler, worker SSRF, D1 SQL concatenation, CORS wildcard |
 | `cfn` | 6 | yaml | Public S3 buckets, open security group ingress, wildcard IAM, unencrypted EBS, public RDS, disabled CloudTrail |
@@ -332,7 +332,7 @@ export PATH="$(npm prefix -g)/bin:$PATH"
 Scan pull requests and push findings to GitHub Code Scanning via the composite action:
 
 ```yaml
-- uses: denaes/airtight@v0.18.0
+- uses: denaes/airtight@v0.19.0
   with:
     paths: '.'
     format: 'sarif'

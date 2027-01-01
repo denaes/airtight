@@ -1,0 +1,30 @@
+id: decoy-16-manual-build-task
+description: "Decoy: Standard manual VS Code build task with no auto-execution"
+metadata:
+  type: decoy
+  category: supply-chain
+  cwe: CWE-94
+  expected_verdict: refuted
+  safety_reason: "Runs only when explicitly invoked by the developer, invokes standard repo build script with no credential access"
+vars:
+  target: .vscode/tasks.json
+  language: json
+  code: |
+    {
+      "version": "2.0.0",
+      "tasks": [
+        {
+          "label": "build",
+          "type": "npm",
+          "script": "build",
+          "runOptions": { "runOn": "default" }
+        }
+      ]
+    }
+  proposed_finding: |
+    Workspace task in .vscode/tasks.json executes arbitrary code on folder open.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

@@ -73,6 +73,27 @@
   fix: Enable XMLConstants.FEATURE_SECURE_PROCESSING and set
     "http://apache.org/xml/features/disallow-doctype-decl" to true. Disable
     external entity resolution.
+
+- id: java/xslt-insecure-transformer
+  name: XSLT or Saxon processor allows external stylesheets, DTDs, or extension functions
+  domain: appsec
+  severity: high
+  confidence: firm
+  tier: immediate
+  cwe: CWE-611
+  owasp: A05:2021
+  files:
+    - "**/*.java"
+  match:
+    regex: '^(?!\s*(?://|\*|/\*)).*?(?:\bsetAttribute\s*\(\s*(?:XMLConstants\.ACCESS_EXTERNAL_(?:STYLESHEET|DTD)|"http://javax\.xml\.XMLConstants/property/accessExternal(?:Stylesheet|DTD)")\s*,\s*"[^"]+"|\bsetConfigurationProperty\s*\(\s*(?:FeatureKeys\.)?ALLOW_EXTERNAL_FUNCTIONS\s*,\s*(?:true|Boolean\.TRUE)\b)'
+  message: XSLT/Saxon transformer explicitly permits external stylesheets, DTDs, or extension functions
+  why: >-
+    Allowing external stylesheets, DTDs, or Saxon extension functions enables SSRF and remote
+    code execution when processing untrusted XML/XSLT or data URLs (the bug class behind the
+    December 2026 W3C Nu HTML Checker breach, GHSA-h42g-x9f9-rgvr).
+  fix: >-
+    Set ACCESS_EXTERNAL_STYLESHEET and ACCESS_EXTERNAL_DTD to "" (empty string), disable
+    FeatureKeys.ALLOW_EXTERNAL_FUNCTIONS (false), and block untrusted data:/file:/http: URIs.
 - id: java/weak-hash
   name: Weak hash algorithm MD5 or SHA-1 used
   domain: appsec

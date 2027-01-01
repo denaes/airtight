@@ -17434,6 +17434,53 @@ function inspectMcpObject(obj, relFile, findings, servers) {
     });
   }
 }
+function parseSimpleSemver(spec) {
+  const m = String(spec || "").trim().match(/^[~^=v]*(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
+}
+function cmpSemver(a, b) {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+function isVulnerableMcpSdk(name, spec) {
+  const v = parseSimpleSemver(spec);
+  if (!v) return null;
+  if (name === "@modelcontextprotocol/sdk" || name === "@modelcontextprotocol/client") {
+    const inV1 = cmpSemver(v, [1, 12, 0]) >= 0 && cmpSemver(v, [1, 31, 0]) < 0;
+    const inV2 = cmpSemver(v, [2, 0, 0]) >= 0 && cmpSemver(v, [2, 2, 0]) < 0;
+    if (inV1 || inV2) return { cve: "CVE-2026-104850", fixed: inV2 ? "2.2.0" : "1.31.0" };
+  }
+  if (name === "mcp") {
+    const inV1 = cmpSemver(v, [1, 9, 1]) >= 0 && cmpSemver(v, [1, 30, 0]) < 0;
+    const inV2 = cmpSemver(v, [2, 0, 0]) >= 0 && cmpSemver(v, [2, 2, 0]) < 0;
+    if (inV1 || inV2) return { cve: "CVE-2026-115563", fixed: inV2 ? "2.2.0" : "1.30.0" };
+  }
+  return null;
+}
+function inspectRequirementsTxt(text, relFile, findings) {
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const clean = lines[i].replace(/#.*$/, "").trim();
+    const m = clean.match(/^mcp\s*(?:==|~=|>=|<=)\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)/i);
+    if (!m) continue;
+    const vuln = isVulnerableMcpSdk("mcp", m[1]);
+    if (vuln) {
+      findings.push({
+        source: "vet",
+        check: "vet/mcp-sdk-oauth-redirect",
+        severity: "high",
+        cwe: "CWE-290",
+        file: relFile,
+        line: i + 1,
+        message: `Python MCP SDK "${m[1]}" is vulnerable to OAuth authorization server metadata redirect (${vuln.cve})`,
+        fix: `Upgrade mcp to >= ${vuln.fixed} and explicitly bind issuer= on OAuth clients.`
+      });
+    }
+  }
+}
 function inspectPackageJson(obj, relFile, findings) {
   const scripts = obj?.scripts && typeof obj.scripts === "object" ? obj.scripts : {};
   for (const hook of ["preinstall", "install", "postinstall", "prepare"]) {
@@ -17466,6 +17513,19 @@ function inspectPackageJson(obj, relFile, findings) {
           line: 1,
           message: `Dependency "${dep}" uses floating/mutable spec "${v}"`,
           fix: "Pin to an exact version or full 40-char commit SHA before enabling."
+        });
+      }
+      const sdkVuln = isVulnerableMcpSdk(dep, v);
+      if (sdkVuln) {
+        findings.push({
+          source: "vet",
+          check: "vet/mcp-sdk-oauth-redirect",
+          severity: "high",
+          cwe: "CWE-290",
+          file: relFile,
+          line: 1,
+          message: `Dependency "${dep}@${v}" is vulnerable to OAuth authorization server metadata redirect (${sdkVuln.cve})`,
+          fix: `Upgrade ${dep} to >= ${sdkVuln.fixed} and explicitly pass expectedIssuer on OAuth clients.`
         });
       }
     }
@@ -17520,6 +17580,8 @@ function vetTarget(targetPath, { root = process.cwd(), rules = [] } = {}) {
           inspectMcpObject(parsed, rel, findings, servers);
         }
       }
+    } else if (/^requirements(?:[-_].+)?\.txt$/i.test(name)) {
+      inspectRequirementsTxt(raw, rel, findings);
     }
     if ([".md", ".mdc", ".txt", ".prompt", ".json", ".yaml", ".yml", ".js", ".mjs", ".cjs", ".ts", ".py"].includes(ext) || name === ".cursorrules") {
       if (!/(?:^|\/)(?:rules\.json|docs\/rules\.md|engine\/rules\/|fixtures\/)/.test(rel)) {
@@ -17733,7 +17795,7 @@ function renderInventoryText(inv) {
 // engine/src/mcp.mjs
 var HERE2 = dirname9(fileURLToPath2(import.meta.url));
 var SERVER_NAME = "airtight";
-var SERVER_VERSION = "0.18.0";
+var SERVER_VERSION = "0.19.0";
 var PROTOCOL_VERSION = "2024-11-05";
 function loadRulesBundle(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync14(env.AIRTIGHT_RULES)) {
@@ -19267,7 +19329,7 @@ import { dirname as dirname12, join as join24, basename as basename8 } from "nod
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var HERE3 = dirname12(fileURLToPath3(import.meta.url));
 var LSP_SERVER_NAME = "airtight-lsp";
-var LSP_SERVER_VERSION = "0.18.0";
+var LSP_SERVER_VERSION = "0.19.0";
 function loadRulesBundle2(env = process.env) {
   if (env.AIRTIGHT_RULES && existsSync17(env.AIRTIGHT_RULES)) {
     return compileAll(JSON.parse(readFileSync26(env.AIRTIGHT_RULES, "utf8")));
@@ -19597,7 +19659,7 @@ function verifyReportCitations(reportText, { root = process.cwd() } = {}) {
 
 // engine/src/cli.mjs
 var HERE4 = dirname13(fileURLToPath4(import.meta.url));
-var VERSION = "0.18.0";
+var VERSION = "0.19.0";
 var USAGE = `airtight ${VERSION} \u2014 deterministic security rule engine
 
   airtight detect [paths...]        scan for security findings (default: .)

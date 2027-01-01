@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2027-01-01
+
+### Added
+- **3 new deterministic rules (268 total, 198 immediate)** with full flag/pass fixture corpora:
+  - `ai/mcp-oauth-missing-issuer-binding`: flags MCP OAuth metadata discovery and client providers omitting explicit `expectedIssuer`/`issuer` binding (`CVE-2026-104850` / `CVE-2026-115563`, advisory).
+  - `java/xslt-insecure-transformer`: flags `ACCESS_EXTERNAL_STYLESHEET`/`ACCESS_EXTERNAL_DTD` left non-empty and Saxon `ALLOW_EXTERNAL_FUNCTIONS = true` (W3C Nu HTML Checker bug class, `GHSA-h42g-x9f9-rgvr`).
+  - `js/trust-forwarded-for-rate-limit`: flags rate-limit and auth-attempt keys directly reading client-spoofable `X-Forwarded-For`, `X-Real-IP`, or `X-Client-IP` headers (Cloud Commander `CVE-2026-163937`, advisory).
+- **MCP SDK OAuth floor check in `airtight vet` (`engine/src/vet.mjs`)**: warns on vulnerable `@modelcontextprotocol/sdk` / `@modelcontextprotocol/client` (`1.12.0–1.30.x`, `2.0–2.1.x`) and Python `mcp` (`1.9.1–1.29.x`, `2.0–2.1.x`) versions in `package.json` and `requirements*.txt` (`vet/mcp-sdk-oauth-redirect`).
+- **Expanded model-layer evaluation suite (`eval/`)**: grew from 30 → 38 cases (19 rule-blind vulnerabilities + 19 matched decoys) with pairs for AI-Hulud `folderOpen`, MCP OAuth metadata redirect, Saxon XSLT `data:` URI RCE, and `X-Forwarded-For` rate-limit bypass.
+
+### Fixed
+- **Scheduled CI benchmark baseline (`scripts/benchmark.mjs`)**: added explicit per-repo `expectedP0` baselines for the three triaged clean repos (`tokio-rs/axum`: 6, `fastapi/full-stack-fastapi-template`: 1, `pallets/flask`: 1) so scheduled CI fails only on new P0 regressions; JSON output adds `expectedP0` and `p0Regression`.
+- **Node 24 GitHub Actions runtime (`.github/workflows/ci.yml`, `release.yml`, `action.yml`)**: bumped pinned SHAs to `actions/checkout@v7.0.1` (`3d3c42e...`) and `actions/setup-node@v7.2.0` (`8fccf15...`).
+
 ## [0.18.0] - 2026-12-27
 
 ### Added

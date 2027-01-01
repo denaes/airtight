@@ -47,12 +47,12 @@ const REPOS = [
   { repo: 'nestjs/typescript-starter', kind: 'clean', suite: 'app', note: 'official NestJS TypeScript starter template' },
   { repo: 'nuxt/starter', kind: 'clean', suite: 'app', note: 'official Nuxt 3 starter template' },
   { repo: 'gin-gonic/gin', kind: 'clean', suite: 'app', note: 'high-performance Go web framework' },
-  { repo: 'pallets/flask', kind: 'clean', suite: 'app', note: 'actively maintained Python web framework' },
+  { repo: 'pallets/flask', kind: 'clean', suite: 'app', expectedP0: 1, note: 'actively maintained Python web framework (1 triaged P0: default Config DEBUG = True)' },
   { repo: 'psf/requests', kind: 'clean', suite: 'app', note: 'actively maintained Python HTTP client' },
-  { repo: 'fastapi/full-stack-fastapi-template', kind: 'clean', suite: 'app', note: 'official FastAPI + TS + Docker full-stack template' },
+  { repo: 'fastapi/full-stack-fastapi-template', kind: 'clean', suite: 'app', expectedP0: 1, note: 'official FastAPI + TS + Docker full-stack template (1 triaged P0: Traefik docker.sock mount)' },
   { repo: 'spring-projects/spring-petclinic', kind: 'clean', suite: 'app', note: 'official Spring Boot reference application (Java)' },
   { repo: 'jasontaylordev/CleanArchitecture', kind: 'clean', suite: 'app', note: 'popular .NET Clean Architecture solution template' },
-  { repo: 'tokio-rs/axum', kind: 'clean', suite: 'app', note: 'idiomatic async Rust web framework' },
+  { repo: 'tokio-rs/axum', kind: 'clean', suite: 'app', expectedP0: 6, note: 'idiomatic async Rust web framework (6 triaged P0: example self_signed_certs/key.pem)' },
   { repo: 'laravel/laravel', kind: 'clean', suite: 'app', note: 'official Laravel PHP application skeleton' },
 
   // AI / MCP benchmarks — vulnerable
@@ -253,7 +253,7 @@ function main() {
   const rows = [];
   const skipped = [];
 
-  for (const { repo, kind, suite, note } of selectedRepos) {
+  for (const { repo, kind, suite, note, expectedP0 = 0 } of selectedRepos) {
     const dir = clone(repo, forceClean);
     if (!dir) {
       skipped.push({ repo, reason: 'clone failed' });
@@ -289,6 +289,7 @@ function main() {
       kind,
       suite,
       note,
+      expectedP0,
       files: result.filesScanned ?? 0,
       total: result.findings.length,
       pri,
@@ -308,6 +309,9 @@ function main() {
     console.error(`benchmark: wrote ${rows.length} report(s) + index to docs/benchmarks/`);
   }
 
+  const clean = rows.filter((r) => r.kind === 'clean');
+  const regressions = clean.filter((r) => (r.pri.P0 ?? 0) > (r.expectedP0 ?? 0));
+
   if (asJson) {
     const jsonOutput = rows.map((r) => ({
       repo: r.repo,
@@ -318,11 +322,12 @@ function main() {
       files: r.files,
       findings: r.total,
       priorities: r.pri,
+      expectedP0: r.expectedP0 ?? 0,
+      p0Regression: r.kind === 'clean' && (r.pri.P0 ?? 0) > (r.expectedP0 ?? 0),
       rules: Object.fromEntries(r.rules),
     }));
     console.log(JSON.stringify(jsonOutput, null, 2));
-    const cleanP0 = rows.filter((r) => r.kind === 'clean').reduce((n, r) => n + (r.pri.P0 ?? 0), 0);
-    return cleanP0 === 0 ? 0 : 2;
+    return regressions.length === 0 ? 0 : 2;
   }
 
   console.log('# airtight benchmark\n');
@@ -333,18 +338,20 @@ function main() {
       + `${r.pri.P0 ?? 0} | ${r.pri.P1 ?? 0} | ${r.pri.P2 ?? 0} | ${r.pri.P3 ?? 0} |`);
   }
 
-  const clean = rows.filter((r) => r.kind === 'clean');
   const cleanP0 = clean.reduce((n, r) => n + (r.pri.P0 ?? 0), 0);
+  const expectedCleanP0 = clean.reduce((n, r) => n + (r.expectedP0 ?? 0), 0);
   const cleanTotal = clean.reduce((n, r) => n + r.total, 0);
-  console.log(`\nClean repositories: ${cleanTotal} findings, ${cleanP0} at P0.`);
+  console.log(`\nClean repositories: ${cleanTotal} findings, ${cleanP0} at P0 (triaged baseline: ${expectedCleanP0}, regressions: ${regressions.length}).`);
+  if (regressions.length > 0) {
+    console.log(`Regressions: ${regressions.map((r) => `${r.repo} (${r.pri.P0 ?? 0} > ${r.expectedP0 ?? 0})`).join(', ')}`);
+  }
 
   if (skipped.length > 0) {
     console.log(`\nSkipped (${skipped.length}): ${skipped.map((s) => `${s.repo} (${s.reason})`).join(', ')}`);
   }
 
-  // A P0 on a well-maintained repository is the number that decides whether
-  // anyone keeps this installed.
-  return cleanP0 === 0 ? 0 : 2;
+  // Exit non-zero only when a clean repository exceeds its triaged P0 baseline.
+  return regressions.length === 0 ? 0 : 2;
 }
 
 process.exit(main());

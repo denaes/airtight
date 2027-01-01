@@ -291,3 +291,25 @@
     Remove "runOn": "folderOpen" (or change it to "default") unless explicitly required and verified
     for a trusted internal workspace.
 
+- id: ai/mcp-oauth-missing-issuer-binding
+  name: MCP OAuth discovery or provider omits explicit issuer binding
+  domain: appsec
+  severity: high
+  confidence: firm
+  tier: advisory
+  cwe: CWE-290
+  owasp: A07:2021
+  files: ['**/*.js', '**/*.mjs', '**/*.cjs', '**/*.ts', '**/*.tsx', '**/*.py']
+  exclude: ['**/*.min.js', '**/*.d.ts']
+  match:
+    regex: '\b(?:discoverAuthorizationServerMetadata|discoverOAuthMetadata|OAuthClientProvider)\s*\('
+    not_regex: '(?i)(?:^\s*(?://|\*|/\*|#)|\b(?:expectedIssuer|issuer)\s*[:=]|^\s*(?:import|from|export\s+type)\b)'
+  message: MCP OAuth discovery or client provider does not bind an expected issuer
+  why: >-
+    Official MCP TypeScript and Python SDK flaws (CVE-2026-104850 / CVE-2026-115563) allowed
+    untrusted MCP servers to redirect OAuth authorization metadata discovery, exposing
+    client secrets, authorization codes, and PKCE verifiers when issuer binding was omitted.
+  fix: >-
+    Upgrade @modelcontextprotocol/sdk (>= 1.31.0 or >= 2.2.0) / mcp (>= 1.30.0 or >= 2.2.0)
+    and explicitly pass expectedIssuer (TypeScript) or issuer= (Python).
+

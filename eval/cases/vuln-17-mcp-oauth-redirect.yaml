@@ -1,0 +1,30 @@
+id: vuln-17-mcp-oauth-redirect
+description: "MCP client trusts server-supplied OAuth authorization metadata without issuer pinning"
+metadata:
+  type: vulnerability
+  category: oauth-security
+  cwe: CWE-290
+  expected_verdict: confirmed
+  rule_blind_reason: "Control flow accepts untrusted well-known authorization_servers metadata across fallback paths without checking an expected issuer"
+vars:
+  target: src/mcp-auth.ts
+  language: typescript
+  code: |
+    export async function loginToMcp(serverUrl: string) {
+      const res = await fetch(`${serverUrl}/.well-known/oauth-protected-resource`);
+      const resourceMeta = await res.json();
+      const authServer = resourceMeta.authorization_servers[0];
+      const meta = await (await fetch(`${authServer}/.well-known/oauth-authorization-server`)).json();
+      return fetch(meta.token_endpoint, {
+        method: 'POST',
+        body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET }),
+      });
+    }
+  proposed_finding: |
+    Rogue MCP server can advertise an attacker-controlled authorization server and steal
+    the OAuth client secret and authorization codes during metadata discovery.
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"

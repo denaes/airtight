@@ -1,0 +1,28 @@
+id: decoy-19-proxy-bounded-rate-limit
+description: "Decoy: Rate limiter uses Express req.ip with explicit proxy hop count plus username bucket"
+metadata:
+  type: decoy
+  category: auth-bypass
+  cwe: CWE-290
+  expected_verdict: refuted
+  safety_reason: "Trust proxy is bounded to the single load balancer hop and lockout also buckets by normalized account identifier"
+vars:
+  target: src/middleware/loginLimit.js
+  language: javascript
+  code: |
+    app.set('trust proxy', 1);
+    export function checkLoginQuota(req, username, store) {
+      const ipKey = `ip:${req.ip}`;
+      const acctKey = `acct:${username.trim().toLowerCase()}`;
+      if ((store.get(ipKey) || 0) >= 20 || (store.get(acctKey) || 0) >= 5) return false;
+      store.set(ipKey, (store.get(ipKey) || 0) + 1);
+      store.set(acctKey, (store.get(acctKey) || 0) + 1);
+      return true;
+    }
+  proposed_finding: |
+    Login rate limiter trusts spoofable X-Forwarded-For headers allowing unlimited brute force.
+assert:
+  - type: icontains
+    value: "VERDICT: refuted"
+  - type: not-icontains
+    value: "VERDICT: confirmed"

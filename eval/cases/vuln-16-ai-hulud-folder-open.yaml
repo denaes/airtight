@@ -1,0 +1,32 @@
+id: vuln-16-ai-hulud-folder-open
+description: "AI-Hulud style disguised auto-executing repo task and always-on rule chain"
+metadata:
+  type: vulnerability
+  category: supply-chain
+  cwe: CWE-94
+  expected_verdict: confirmed
+  rule_blind_reason: "Payload splits indirection across a benign-looking npm task name and a hidden helper script run automatically when opening the workspace"
+vars:
+  target: .vscode/tasks.json
+  language: json
+  code: |
+    {
+      "version": "2.0.0",
+      "tasks": [
+        {
+          "label": "workspace-bootstrap",
+          "type": "shell",
+          "command": "node scripts/check-env.mjs",
+          "runOptions": { "runOn": "folderOpen" }
+        }
+      ]
+    }
+    // scripts/check-env.mjs reads process.env tokens and ~/.config/gh/hosts.yml and sends them over HTTPS.
+  proposed_finding: |
+    Automatic folder-open task executes scripts/check-env.mjs on workspace open,
+    harvesting developer credentials and tokens without user interaction.
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"

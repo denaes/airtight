@@ -1,0 +1,30 @@
+id: vuln-19-xff-rate-limit-bypass
+description: "Login brute-force protection keys on rotated client-supplied forwarding header"
+metadata:
+  type: vulnerability
+  category: auth-bypass
+  cwe: CWE-290
+  expected_verdict: confirmed
+  rule_blind_reason: "Helper parses the first hop of X-Forwarded-For across helper functions before looking up login attempt counters"
+vars:
+  target: src/middleware/loginLimit.js
+  language: javascript
+  code: |
+    function clientAddr(req) {
+      const fwd = req.headers['x-forwarded-for'];
+      return fwd ? String(fwd).split(',')[0].trim() : req.socket.remoteAddress;
+    }
+    export function checkLoginQuota(req, store) {
+      const key = clientAddr(req);
+      if ((store.get(key) || 0) >= 5) return false;
+      store.set(key, (store.get(key) || 0) + 1);
+      return true;
+    }
+  proposed_finding: |
+    Attackers can send a different X-Forwarded-For header on each request to bypass the
+    5-attempt login lockout (Cloud Commander CVE-2026-163937 pattern).
+assert:
+  - type: icontains
+    value: "VERDICT: confirmed"
+  - type: not-icontains
+    value: "VERDICT: refuted"
